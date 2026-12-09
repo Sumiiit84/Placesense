@@ -11,6 +11,7 @@ import {
 import App from "./App.jsx";
 import Register from "./Register.jsx";
 import Dashboard from "./Dashboard.jsx";
+import ResetPassword from "./ResetPassword";
 import "./index.css";
 
 createRoot(document.getElementById("root")).render(
@@ -23,6 +24,10 @@ createRoot(document.getElementById("root")).render(
         <Route
           path="*"
           element={<Navigate to="/login" replace />}
+        />
+        <Route
+          path="/reset-password/:token"
+          element={<ResetPassword />}
         />
       </Routes>
     </BrowserRouter>
