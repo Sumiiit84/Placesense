@@ -10,6 +10,7 @@ import {
 // USED APP FOR A LOGIN PAGE
 import App from "./App.jsx";
 import Register from "./Register.jsx";
+import Student from "./Roles/StudentLogin.jsx";
 import Dashboard from "./Dashboard.jsx";
 import ResetPassword from "./ResetPassword";
 import "./index.css";
@@ -20,6 +21,7 @@ createRoot(document.getElementById("root")).render(
       <Routes>
         <Route path="/login" element={<App />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/student" element={<Student />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route
           path="*"
