@@ -26,7 +26,8 @@ export const registerUser = async (req, res) => {
         const userRole = String(role).trim().toLowerCase();
 
         // Validate role
-        const allowedRoles = ["student", "admin", "company"];
+        //only student and company roles create everyone
+        const allowedRoles = ["student", "company"];
 
         if (!allowedRoles.includes(userRole)) {
             return res.status(400).json({
