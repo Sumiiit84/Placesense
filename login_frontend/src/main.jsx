@@ -7,9 +7,12 @@ import {
   Route,
   Navigate,
 } from "react-router-dom";
-
+// USED APP FOR A LOGIN PAGE
 import App from "./App.jsx";
 import Register from "./Register.jsx";
+import Student from "./Roles/StudentLogin.jsx";
+import Dashboard from "./Dashboard.jsx";
+import ResetPassword from "./ResetPassword";
 import "./index.css";
 
 createRoot(document.getElementById("root")).render(
@@ -18,15 +21,16 @@ createRoot(document.getElementById("root")).render(
       <Routes>
         <Route path="/login" element={<App />} />
         <Route path="/register" element={<Register />} />
-<<<<<<< Updated upstream
-=======
         <Route path="/student-login" element={<Student />} />
         <Route path="/student" element={<Dashboard />} />
         <Route path="/dashboard" element={<Dashboard />} />
->>>>>>> Stashed changes
         <Route
           path="*"
           element={<Navigate to="/login" replace />}
+        />
+        <Route
+          path="/reset-password/:token"
+          element={<ResetPassword />}
         />
       </Routes>
     </BrowserRouter>
