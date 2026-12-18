@@ -7,9 +7,8 @@ import {
   AlertTriangle,
   LogOut,
   Save,
-  BriefcaseBusiness,
-  Users,
 } from "lucide-react";
+import DrivesManager from "../components/DrivesManager.jsx";
 import {
   apiFetch,
   clearStoredAuth,
@@ -327,25 +326,28 @@ export default function CompanyDashboard() {
             </button>
           </form>
 
-          <div className="space-y-5">
+          <div className="lg:col-span-1">
             <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <BriefcaseBusiness className="text-indigo-600" size={26} />
-              <h4 className="mt-4 font-bold text-slate-900">Placement Drives</h4>
+              <h4 className="font-bold text-slate-900">Account Summary</h4>
               <p className="mt-2 text-sm text-slate-500">
-                {isApproved
-                  ? "Your account is approved! Drive creation and eligibility rules will be enabled in Module 3."
-                  : "Available once your company account is approved by the Placement Admin."}
+                Status:{" "}
+                <strong className="capitalize text-slate-800">{approval}</strong>
               </p>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <Users className="text-purple-600" size={26} />
-              <h4 className="mt-4 font-bold text-slate-900">Candidate Shortlisting</h4>
-              <p className="mt-2 text-sm text-slate-500">
-                Review eligible student applications, skill matches, and resumes in Modules 3 & 4.
+              <p className="mt-2 text-xs text-slate-500">
+                {isApproved
+                  ? "You can publish placement drives and evaluate eligible students below."
+                  : "Complete your company profile while awaiting Placement Admin approval."}
               </p>
             </div>
           </div>
+        </section>
+
+        <section className="mt-8">
+          <DrivesManager
+            role="company"
+            isCompanyApproved={isApproved}
+            defaultCompanyName={profile.company_name || user.full_name}
+          />
         </section>
       </div>
     </main>

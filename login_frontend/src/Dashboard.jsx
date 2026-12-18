@@ -37,6 +37,7 @@ import {
   getDashboardPathForRole,
   getStoredUser,
 } from "./api.js";
+import DrivesManager from "./components/DrivesManager.jsx";
 
 const roleIcon = {
   student: GraduationCap,
@@ -66,6 +67,7 @@ export default function Dashboard() {
     approvedCompanies: 0,
     uploadedResumes: 0,
     analyzedResumes: 0,
+    openDrives: 0,
   });
   const [students, setStudents] = useState([]);
   const [companies, setCompanies] = useState([]);
@@ -296,7 +298,7 @@ export default function Dashboard() {
     {
       title: "Pending Approvals",
       value: String(overview.pendingCompanies),
-      change: "Company accounts awaiting review",
+      change: `${overview.openDrives ?? 0} open drives`,
       icon: Clock,
       color: "bg-purple-50 text-purple-600",
     },
@@ -1018,16 +1020,13 @@ export default function Dashboard() {
           )}
 
           {activePage === "Placement Drives" && (
-            <div className="rounded-2xl border bg-white p-8">
-              <BriefcaseBusiness size={40} className="text-indigo-600" />
-              <h2 className="mt-4 text-xl font-bold">
-                Placement Drive Management
-              </h2>
-              <p className="mt-2 text-sm text-slate-500">
-                Create company drives, eligibility rules, and skill match scoring
-                in Module 3.
-              </p>
-            </div>
+            <DrivesManager
+              role="admin"
+              approvedCompanies={companies.filter(
+                (c) => c.approval_status === "approved"
+              )}
+              onDrivesChanged={loadAdminData}
+            />
           )}
 
           {activePage === "Analytics" && (

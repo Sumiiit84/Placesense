@@ -5,7 +5,7 @@ import pool from "../config/db.js";
  */
 export const getAdminOverview = async (req, res) => {
   try {
-    const [studentsRes, companiesRes, resumesRes, analyzedRes] = await Promise.all([
+    const [studentsRes, companiesRes, resumesRes, analyzedRes, drivesRes] = await Promise.all([
       pool.query("SELECT COUNT(*)::int AS total FROM users WHERE role = 'student'"),
       pool.query(`
         SELECT
@@ -17,6 +17,7 @@ export const getAdminOverview = async (req, res) => {
       `),
       pool.query("SELECT COUNT(*)::int AS total FROM resumes WHERE is_active = TRUE"),
       pool.query("SELECT COUNT(*)::int AS total FROM resume_analyses WHERE analysis_status = 'completed'"),
+      pool.query("SELECT COUNT(*)::int AS total FROM placement_drives WHERE status = 'open'"),
     ]);
 
     return res.json({
@@ -26,6 +27,7 @@ export const getAdminOverview = async (req, res) => {
       approvedCompanies: companiesRes.rows[0]?.approved ?? 0,
       uploadedResumes: resumesRes.rows[0]?.total ?? 0,
       analyzedResumes: analyzedRes.rows[0]?.total ?? 0,
+      openDrives: drivesRes.rows[0]?.total ?? 0,
     });
   } catch (error) {
     console.error("Admin overview error:", error.message);

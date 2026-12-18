@@ -7,6 +7,7 @@ import adminRoutes from "./routes/adminRoutes.js";
 import studentRoutes from "./routes/studentRoutes.js";
 import companyRoutes from "./routes/companyRoutes.js";
 import resumeRoutes from "./routes/resumeRoutes.js";
+import driveRoutes from "./routes/driveRoutes.js";
 
 const app = express();
 
@@ -17,6 +18,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/student", studentRoutes);
 app.use("/api/company", companyRoutes);
 app.use("/api/resumes", resumeRoutes);
+app.use("/api/drives", driveRoutes);
 
 app.get("/", (req, res) => {
     res.send("PlaceSense Backend is running!");

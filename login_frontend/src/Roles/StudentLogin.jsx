@@ -18,6 +18,10 @@ import {
   FolderGit2,
   Award,
   X,
+  CheckCircle2,
+  XCircle,
+  BookOpen,
+  MapPin,
 } from "lucide-react";
 import {
   apiFetch,
@@ -57,6 +61,11 @@ export default function Student() {
   const [uploadingResume, setUploadingResume] = useState(false);
   const [analyzingResume, setAnalyzingResume] = useState(false);
   const [resumeMessage, setResumeMessage] = useState(null);
+
+  const [drives, setDrives] = useState([]);
+  const [drivesLoading, setDrivesLoading] = useState(true);
+  const [eligibleDrivesOnly, setEligibleDrivesOnly] = useState(false);
+  const [expandedTopicsDriveId, setExpandedTopicsDriveId] = useState(null);
 
   const [notifications] = useState([
     {
@@ -121,8 +130,30 @@ export default function Student() {
       }
     }
 
+    async function loadDrives() {
+      setDrivesLoading(true);
+      try {
+        const data = await apiFetch("/api/drives");
+        setDrives(data.drives || []);
+      } catch {
+        // Ignore silent drive load failure when unauthorized (handled in loadProfile)
+      } finally {
+        setDrivesLoading(false);
+      }
+    }
+
     loadProfile();
+    loadDrives();
   }, [navigate]);
+
+  async function refreshDrives() {
+    try {
+      const data = await apiFetch("/api/drives");
+      setDrives(data.drives || []);
+    } catch {
+      // ignore
+    }
+  }
 
   function handleLogout() {
     clearStoredAuth();
@@ -143,6 +174,7 @@ export default function Student() {
         type: "success",
         text: data.message || "Academic profile saved!",
       });
+      await refreshDrives();
     } catch (error) {
       setProfileMessage({ type: "error", text: error.message });
     } finally {
@@ -196,6 +228,7 @@ export default function Student() {
         type: data.analysis?.analysis_status === "completed" ? "success" : "warning",
         text: data.message || "Resume uploaded successfully!",
       });
+      await refreshDrives();
     } catch (error) {
       setResumeMessage({ type: "error", text: error.message });
     } finally {
@@ -218,6 +251,7 @@ export default function Student() {
         type: "success",
         text: data.message || "Resume analyzed successfully!",
       });
+      await refreshDrives();
     } catch (error) {
       if (error.data?.analysis) {
         setAnalysis(error.data.analysis);
@@ -251,6 +285,12 @@ export default function Student() {
   const extractedSkills = Array.isArray(analysis?.skills) ? analysis.skills : [];
   const skillCategories = analysis?.skill_categories || {};
   const hasAnalysis = analysis?.analysis_status === "completed";
+  const eligibleDriveCount = drives.filter(
+    (d) => d.status === "open" && d.evaluation?.eligible
+  ).length;
+  const visibleDrives = eligibleDrivesOnly
+    ? drives.filter((d) => d.evaluation?.eligible)
+    : drives;
 
   return (
     <main className="min-h-screen bg-slate-50">
@@ -435,13 +475,19 @@ export default function Student() {
           </div>
 
           <div className="rounded-2xl border bg-white p-6 shadow-sm">
-            <TrendingUp className="text-green-600" size={28} />
+            <div className="flex items-center justify-between">
+              <TrendingUp className="text-green-600" size={28} />
+              <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">
+                {eligibleDriveCount} Eligible
+              </span>
+            </div>
             <h3 className="mt-5 font-semibold text-slate-800">
               Drive & Skill Matching
             </h3>
             <p className="mt-2 text-sm text-slate-500">
-              Your extracted skills will power automated drive eligibility and
-              gap analysis in Module 3.
+              {drives.length > 0
+                ? `${eligibleDriveCount} of ${drives.filter((d) => d.status === "open").length} open drives match your profile.`
+                : "No active drives posted yet."}
             </p>
           </div>
         </section>
@@ -902,6 +948,240 @@ export default function Student() {
                   </ul>
                 </div>
               </div>
+            </div>
+          )}
+        </section>
+
+        {/* PLACEMENT DRIVES & SKILL GAP ANALYSIS */}
+        <section className="mt-8 rounded-2xl border bg-white p-7 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="rounded-xl bg-indigo-50 p-3">
+                <BriefcaseBusiness className="text-indigo-600" size={24} />
+              </div>
+              <div>
+                <h2 className="text-xl font-bold text-slate-800">
+                  Placement Drives & Skill Gap Analysis
+                </h2>
+                <p className="text-sm text-slate-500">
+                  Check your eligibility, skill match %, missing skills, and suggested topics to learn.
+                </p>
+              </div>
+            </div>
+
+            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                checked={eligibleDrivesOnly}
+                onChange={(e) => setEligibleDrivesOnly(e.target.checked)}
+                className="h-4 w-4 rounded accent-indigo-600"
+              />
+              Eligible drives only
+            </label>
+          </div>
+
+          {drivesLoading ? (
+            <p className="mt-6 text-sm text-slate-500">
+              Evaluating placement drives...
+            </p>
+          ) : visibleDrives.length === 0 ? (
+            <p className="mt-6 rounded-xl bg-slate-50 p-5 text-sm text-slate-500">
+              {drives.length === 0
+                ? "No placement drives have been published yet."
+                : "No drives match the eligible-only filter."}
+            </p>
+          ) : (
+            <div className="mt-6 space-y-5">
+              {visibleDrives.map((drive) => {
+                const ev = drive.evaluation || {
+                  eligible: false,
+                  reasons: [],
+                  matchPercentage: 0,
+                  matchedSkills: [],
+                  missingSkills: [],
+                  suggestedTopics: [],
+                };
+                const isExpanded = expandedTopicsDriveId === drive.id;
+
+                return (
+                  <div
+                    key={drive.id}
+                    className="rounded-2xl border border-slate-200 p-6 transition hover:border-indigo-200"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-lg font-bold text-slate-900">
+                            {drive.role_title}
+                          </h3>
+                          <span className="rounded-md bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
+                            {drive.company_name}
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                              ev.eligible
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-red-50 text-red-600"
+                            }`}
+                          >
+                            {ev.eligible ? (
+                              <CheckCircle2 size={13} />
+                            ) : (
+                              <XCircle size={13} />
+                            )}
+                            {ev.eligible ? "Eligible" : "Not Eligible"}
+                          </span>
+                          {drive.status === "closed" && (
+                            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                              Closed
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                          {drive.package_lpa && (
+                            <span className="font-medium text-slate-700">
+                              CTC: {drive.package_lpa}
+                            </span>
+                          )}
+                          {drive.location && (
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin size={12} /> {drive.location}
+                            </span>
+                          )}
+                          {drive.application_deadline && (
+                            <span>
+                              Deadline:{" "}
+                              {String(drive.application_deadline).slice(0, 10)}
+                            </span>
+                          )}
+                          <span>Min CGPA: {drive.min_cgpa}</span>
+                          <span>Max Backlogs: {drive.max_backlogs}</span>
+                        </p>
+                      </div>
+
+                      <div className="min-w-[150px] rounded-xl bg-indigo-50 px-4 py-3 text-right">
+                        <p className="text-[11px] font-semibold text-indigo-600">
+                          SKILL MATCH
+                        </p>
+                        <p className="text-2xl font-bold text-indigo-700">
+                          {ev.matchPercentage}%
+                        </p>
+                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-indigo-100">
+                          <div
+                            className="h-full rounded-full bg-indigo-600"
+                            style={{ width: `${ev.matchPercentage}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {!ev.eligible && ev.reasons.length > 0 && (
+                      <div className="mt-4 rounded-xl border border-red-100 bg-red-50/70 p-3.5 text-xs text-red-700">
+                        <p className="font-semibold">Why you are not eligible:</p>
+                        <ul className="mt-1 space-y-0.5">
+                          {ev.reasons.map((reason, idx) => (
+                            <li key={idx}>• {reason}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {drive.job_description && (
+                      <p className="mt-4 text-sm text-slate-600">
+                        {drive.job_description}
+                      </p>
+                    )}
+
+                    <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                      <div className="rounded-xl bg-emerald-50/70 p-4">
+                        <p className="text-xs font-semibold text-emerald-700">
+                          Skills You Have ({ev.matchedSkills.length})
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {ev.matchedSkills.length > 0 ? (
+                            ev.matchedSkills.map((skill) => (
+                              <span
+                                key={skill}
+                                className="rounded-md bg-white px-2.5 py-1 text-xs font-medium text-emerald-700 shadow-xs"
+                              >
+                                {skill}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-xs text-slate-500">
+                              No required skills matched yet.
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl bg-amber-50/70 p-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-semibold text-amber-800">
+                            Missing Skills ({ev.missingSkills.length})
+                          </p>
+                          {ev.suggestedTopics.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedTopicsDriveId(
+                                  isExpanded ? null : drive.id
+                                )
+                              }
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 hover:underline"
+                            >
+                              <BookOpen size={13} />
+                              {isExpanded ? "Hide Topics" : "Suggested Topics"}
+                            </button>
+                          )}
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {ev.missingSkills.length > 0 ? (
+                            ev.missingSkills.map((skill) => (
+                              <span
+                                key={skill}
+                                className="rounded-md bg-white px-2.5 py-1 text-xs font-medium text-amber-800 shadow-xs"
+                              >
+                                {skill}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-xs text-emerald-700">
+                              You have all required skills!
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {isExpanded && ev.suggestedTopics.length > 0 && (
+                      <div className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/50 p-4">
+                        <p className="text-xs font-bold text-indigo-900">
+                          Recommended Learning Roadmap
+                        </p>
+                        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                          {ev.suggestedTopics.map((item) => (
+                            <div
+                              key={item.skill}
+                              className="rounded-xl bg-white p-3.5 shadow-xs"
+                            >
+                              <p className="text-xs font-bold text-slate-800">
+                                {item.skill}
+                              </p>
+                              <ul className="mt-1.5 space-y-1 text-xs text-slate-600">
+                                {item.topics.map((topic, idx) => (
+                                  <li key={idx}>• {topic}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>
