@@ -1,6 +1,7 @@
 
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { API_BASE } from "./api.js";
 import {
   BrainCircuit,
   UserRound,
@@ -16,7 +17,6 @@ import {
 
 const roles = [
   { name: "Student", Icon: GraduationCap },
-  { name: "Admin", Icon: ShieldCheck },
   { name: "Company", Icon: Building2 },
 ];
 
@@ -35,6 +35,7 @@ export default function Register() {
     const data = new FormData(form);
 
     const fullName = data.get("fullName").trim();
+    const companyName = data.get("companyName")?.toString().trim() || "";
     const email = data.get("email").trim();
     const password = data.get("password");
     const confirmPassword = data.get("confirmPassword");
@@ -58,7 +59,7 @@ export default function Register() {
 
       // Send registration data to Node.js backend
       const response = await fetch(
-        "http://localhost:5000/api/auth/register",
+        `${API_BASE}/api/auth/register`,
         {
           method: "POST",
           headers: {
@@ -66,6 +67,7 @@ export default function Register() {
           },
           body: JSON.stringify({
             full_name: fullName,
+            company_name: role === "Company" ? companyName : undefined,
             email: email,
             password: password,
             role: role.toLowerCase(),
@@ -79,7 +81,9 @@ export default function Register() {
         throw new Error(result.message || "Registration failed.");
       }
 
-      setMessage("Account created successfully! You can now sign in.");
+      setMessage(
+        result.message || "Account created successfully! You can now sign in."
+      );
       setMessageType("success");
 
       form.reset();
@@ -219,7 +223,7 @@ export default function Register() {
                   Register as
                 </label>
 
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-3">
                   {roles.map(({ name, Icon }) => (
                     <button
                       key={name}
@@ -237,7 +241,37 @@ export default function Register() {
                     </button>
                   ))}
                 </div>
+                {role === "Company" && (
+                  <p className="mt-2 text-xs text-amber-700">
+                    Company accounts require Placement Admin approval before posting drives.
+                  </p>
+                )}
               </div>
+
+              {role === "Company" && (
+                <div>
+                  <label
+                    htmlFor="companyName"
+                    className="mb-2 block text-sm font-bold text-slate-800"
+                  >
+                    Company name
+                  </label>
+                  <div className="relative">
+                    <Building2
+                      size={20}
+                      className="absolute left-4 top-1/2 -translate-y-1/2 text-blue-400"
+                    />
+                    <input
+                      id="companyName"
+                      name="companyName"
+                      type="text"
+                      placeholder="Enter your company name"
+                      required
+                      className="w-full rounded-2xl border border-slate-200 bg-white py-4 pl-12 pr-4 text-sm text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                    />
+                  </div>
+                </div>
+              )}
 
               {/* Email */}
               <div>

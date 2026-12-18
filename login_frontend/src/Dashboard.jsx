@@ -1,69 +1,47 @@
-
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import {
-  BrainCircuit, LogOut, GraduationCap, ShieldCheck, Building2, LayoutDashboard, Users,
-  Search, Bell, BriefcaseBusiness, ChartNoAxesCombined, Settings, Menu, X, Filter,
-  ArrowUpRight, TrendingUp, CalendarDays, UserCheck, CheckCircle2, Clock, AlertCircle,
-  ChevronDown, FileText, SearchCheck,
-  Target, CircleCheck,
+  BrainCircuit,
+  LogOut,
+  GraduationCap,
+  ShieldCheck,
+  Building2,
+  LayoutDashboard,
+  Users,
+  Search,
+  Bell,
+  BriefcaseBusiness,
+  ChartNoAxesCombined,
+  Settings,
+  Menu,
+  X,
+  ArrowUpRight,
+  CalendarDays,
+  UserCheck,
+  CheckCircle2,
+  Clock,
+  ChevronDown,
+  FileText,
+  SearchCheck,
+  Download,
+  XCircle,
 } from "lucide-react";
+
+import {
+  apiFetch,
+  clearStoredAuth,
+  downloadAuthorizedFile,
+  getAuthToken,
+  getDashboardPathForRole,
+  getStoredUser,
+} from "./api.js";
 
 const roleIcon = {
   student: GraduationCap,
   admin: ShieldCheck,
   company: Building2,
 };
-
-// This is a now Demo data
-const demoStudents = [
-  {
-    id: 1,
-    full_name: "Rahul Sharma",
-    email: "rahul@gmail.com",
-    course: "MCA",
-    skills: ["Python", "React", "SQL", "Java"],
-    cgpa: 8.5,
-    status: "Active",
-  },
-  {
-    id: 2,
-    full_name: "Priya Patil",
-    email: "priya@gmail.com",
-    course: "MCA",
-    skills: ["Python", "Machine Learning", "SQL"],
-    cgpa: 9.1,
-    status: "Active",
-  },
-  {
-    id: 3,
-    full_name: "Amit Joshi",
-    email: "amit@gmail.com",
-    course: "MCA",
-    skills: ["Java", "Spring Boot", "MySQL"],
-    cgpa: 7.8,
-    status: "Active",
-  },
-  {
-    id: 4,
-    full_name: "Sneha Kulkarni",
-    email: "sneha@gmail.com",
-    course: "MCA",
-    skills: ["React", "JavaScript", "Node.js", "MongoDB"],
-    cgpa: 8.7,
-    status: "Active",
-  },
-  {
-    id: 5,
-    full_name: "Akash More",
-    email: "akash@gmail.com",
-    course: "MCA",
-    skills: ["Python", "Django", "PostgreSQL"],
-    cgpa: 8.2,
-    status: "Active",
-  },
-];
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -75,150 +53,187 @@ export default function Dashboard() {
   const [mobileMenu, setMobileMenu] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState(null);
 
-  const [requiredSkills, setRequiredSkills] = useState(
-    "Python, SQL, React"
-  );
+  const [minimumCgpa, setMinimumCgpa] = useState("0");
+  const [branchFilter, setBranchFilter] = useState("");
 
-  const [minimumCgpa, setMinimumCgpa] = useState("7.0");
-
-  const [students] = useState(demoStudents);
+  const [overview, setOverview] = useState({
+    totalStudents: 0,
+    totalCompanies: 0,
+    pendingCompanies: 0,
+    approvedCompanies: 0,
+    uploadedResumes: 0,
+  });
+  const [students, setStudents] = useState([]);
+  const [companies, setCompanies] = useState([]);
+  const [companyFilter, setCompanyFilter] = useState("all");
+  const [loadingData, setLoadingData] = useState(true);
+  const [actionFeedback, setActionFeedback] = useState(null);
 
   const [notifications, setNotifications] = useState([
     {
       id: 1,
-      title: "New student registration",
-      message: "New student profiles require review.",
+      title: "Admin Portal Active",
+      message: "Connected to live PostgreSQL student and company records.",
       time: "Today",
-      unread: true,
-    },
-    {
-      id: 2,
-      title: "Company verification",
-      message: "A company account is awaiting verification.",
-      time: "Today",
-      unread: true,
-    },
-    {
-      id: 3,
-      title: "Placement drive",
-      message: "A placement drive deadline is approaching.",
-      time: "Yesterday",
       unread: true,
     },
   ]);
 
-  useEffect(() => {
-    const stored = sessionStorage.getItem("placesense_user");
+  async function loadAdminData() {
+    setLoadingData(true);
+    try {
+      const [overviewData, studentsData, companiesData] = await Promise.all([
+        apiFetch("/api/admin/overview"),
+        apiFetch("/api/admin/students"),
+        apiFetch("/api/admin/companies"),
+      ]);
+      setOverview(overviewData);
+      setStudents(studentsData.students || []);
+      setCompanies(companiesData.companies || []);
 
-    if (!stored) {
+      const pendingCount = overviewData.pendingCompanies ?? 0;
+      if (pendingCount > 0) {
+        setNotifications([
+          {
+            id: 1,
+            title: "Company Verification Pending",
+            message: `${pendingCount} company account(s) awaiting your approval.`,
+            time: "Now",
+            unread: true,
+          },
+        ]);
+      }
+    } catch (error) {
+      if (error.status === 401) {
+        clearStoredAuth();
+        navigate("/login", { replace: true });
+        return;
+      }
+      setActionFeedback({ type: "error", text: error.message });
+    } finally {
+      setLoadingData(false);
+    }
+  }
+
+  useEffect(() => {
+    const token = getAuthToken();
+    const stored = getStoredUser();
+
+    if (!token || !stored) {
       navigate("/login", { replace: true });
       return;
     }
 
-    try {
-      const parsedUser = JSON.parse(stored);
-
-      if (parsedUser.role !== "admin") {
-        if (parsedUser.role === "student") {
-          navigate("/student/dashboard", { replace: true });
-        } else if (parsedUser.role === "company") {
-          navigate("/company/dashboard", { replace: true });
-        } else {
-          navigate("/login", { replace: true });
-        }
-        return;
-      }
-
-      setUser(parsedUser);
-    } catch {
-      sessionStorage.removeItem("placesense_user");
-      navigate("/login", { replace: true });
+    if (String(stored.role).toLowerCase() !== "admin") {
+      navigate(getDashboardPathForRole(stored.role), { replace: true });
+      return;
     }
+
+    setUser(stored);
+    loadAdminData();
   }, [navigate]);
 
   function handleLogout() {
-    localStorage.removeItem("placesense_token");
-    sessionStorage.removeItem("placesense_token");
-    sessionStorage.removeItem("placesense_user");
-
+    clearStoredAuth();
     navigate("/login", { replace: true });
   }
 
-  const skillRequirements = requiredSkills
-    .split(",")
-    .map(skill => skill.trim().toLowerCase())
-    .filter(Boolean);
+  async function handleApprovalChange(companyId, approval_status) {
+    setActionFeedback(null);
+    try {
+      const data = await apiFetch(`/api/admin/companies/${companyId}/approval`, {
+        method: "PATCH",
+        body: JSON.stringify({ approval_status }),
+      });
+      setActionFeedback({
+        type: "success",
+        text: data.message || `Company ${approval_status}.`,
+      });
+      await loadAdminData();
+    } catch (error) {
+      setActionFeedback({ type: "error", text: error.message });
+    }
+  }
+
+  async function handleDownloadStudentResume(student) {
+    if (!student.resume_id) return;
+    try {
+      await downloadAuthorizedFile(
+        `/api/resumes/download/${student.resume_id}`,
+        student.resume_file_name || "resume"
+      );
+    } catch (error) {
+      setActionFeedback({ type: "error", text: error.message });
+    }
+  }
 
   const filteredStudents = useMemo(() => {
-    return students.map(student => {
-      const matchedSkills = skillRequirements.filter(required =>
-        student.skills.some(
-          skill => skill.toLowerCase() === required
-        )
-      );
+    const query = search.trim().toLowerCase();
+    const branchQ = branchFilter.trim().toLowerCase();
+    const minCgpa = Number(minimumCgpa) || 0;
 
-      const missingSkills = skillRequirements.filter(
-        required => !matchedSkills.includes(required)
-      );
+    return students
+      .map((student) => {
+        const cgpaVal =
+          student.graduation_cgpa !== null && student.graduation_cgpa !== undefined
+            ? Number(student.graduation_cgpa)
+            : null;
 
-      const matchPercentage = skillRequirements.length
-        ? Math.round(
-            (matchedSkills.length / skillRequirements.length) * 100
-          )
-        : 0;
+        const isEligible = cgpaVal !== null && cgpaVal >= minCgpa;
 
-      const isEligible =
-        student.cgpa >= Number(minimumCgpa);
+        return {
+          ...student,
+          cgpaVal,
+          isEligible,
+        };
+      })
+      .filter((student) => {
+        const matchesQuery =
+          !query ||
+          student.full_name?.toLowerCase().includes(query) ||
+          student.email?.toLowerCase().includes(query) ||
+          student.roll_no?.toLowerCase().includes(query) ||
+          student.branch?.toLowerCase().includes(query);
 
-      return {
-        ...student,
-        matchedSkills,
-        missingSkills,
-        matchPercentage,
-        isEligible,
-      };
-    }).filter(student => {
-      const query = search.toLowerCase();
+        const matchesBranch =
+          !branchQ || student.branch?.toLowerCase().includes(branchQ);
 
-      return (
-        student.full_name.toLowerCase().includes(query) ||
-        student.email.toLowerCase().includes(query) ||
-        student.skills.some(skill =>
-          skill.toLowerCase().includes(query)
-        )
-      );
-    }).sort(
-      (a, b) => b.matchPercentage - a.matchPercentage
-    );
-  }, [students, search, requiredSkills, minimumCgpa]);
+        return matchesQuery && matchesBranch;
+      });
+  }, [students, search, minimumCgpa, branchFilter]);
+
+  const filteredCompanies = useMemo(() => {
+    if (companyFilter === "all") return companies;
+    return companies.filter((c) => c.approval_status === companyFilter);
+  }, [companies, companyFilter]);
 
   const stats = [
     {
       title: "Total Students",
-      value: "450",
-      change: "+12 this month",
+      value: String(overview.totalStudents),
+      change: `${overview.uploadedResumes} resumes uploaded`,
       icon: GraduationCap,
       color: "bg-indigo-50 text-indigo-600",
     },
     {
-      title: "Placed Students",
-      value: "186",
-      change: "41.3% placement rate",
-      icon: UserCheck,
+      title: "Uploaded Resumes",
+      value: String(overview.uploadedResumes),
+      change: "Ready for AI parsing (Module 2)",
+      icon: FileText,
       color: "bg-emerald-50 text-emerald-600",
     },
     {
       title: "Registered Companies",
-      value: "32",
-      change: "+4 new companies",
+      value: String(overview.totalCompanies),
+      change: `${overview.approvedCompanies} approved`,
       icon: Building2,
       color: "bg-amber-50 text-amber-600",
     },
     {
-      title: "Active Drives",
-      value: "08",
-      change: "03 closing soon",
-      icon: BriefcaseBusiness,
+      title: "Pending Approvals",
+      value: String(overview.pendingCompanies),
+      change: "Company accounts awaiting review",
+      icon: Clock,
       color: "bg-purple-50 text-purple-600",
     },
   ];
@@ -232,17 +247,17 @@ export default function Dashboard() {
     { name: "Settings", icon: Settings },
   ];
 
-  const unreadCount = notifications.filter(
-    notification => notification.unread
-  ).length;
+  const unreadCount = notifications.filter((n) => n.unread).length;
 
   function markNotificationsRead() {
-    setNotifications(prev =>
-      prev.map(item => ({ ...item, unread: false }))
-    );
+    setNotifications((prev) => prev.map((item) => ({ ...item, unread: false })));
   }
 
   function renderDashboard() {
+    const resumeCoverage = overview.totalStudents
+      ? Math.round((overview.uploadedResumes / overview.totalStudents) * 100)
+      : 0;
+
     return (
       <>
         {/* Welcome banner */}
@@ -251,18 +266,14 @@ export default function Dashboard() {
             <p className="text-xs font-semibold tracking-[3px] text-indigo-200">
               PLACEMENT MANAGEMENT SYSTEM
             </p>
-
             <h2 className="mt-3 text-3xl font-bold">
               Manage Talent. Build Careers.
             </h2>
-
             <p className="mt-3 text-sm leading-6 text-indigo-100">
-              Welcome to PlaceSense Administration.
-              Monitor student profiles, discover talent and
-              manage placement activities from one place.
+              Welcome to PlaceSense Administration. Review student academic
+              records, verify company accounts, and manage resumes from one place.
             </p>
           </div>
-
           <ShieldCheck
             size={110}
             className="absolute right-8 top-8 hidden text-white/15 sm:block"
@@ -273,7 +284,6 @@ export default function Dashboard() {
         <section className="mt-7 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
           {stats.map((stat, index) => {
             const Icon = stat.icon;
-
             return (
               <div
                 key={index}
@@ -283,16 +293,13 @@ export default function Dashboard() {
                   <p className="text-sm font-medium text-slate-500">
                     {stat.title}
                   </p>
-
                   <div className={`rounded-xl p-3 ${stat.color}`}>
                     <Icon size={22} />
                   </div>
                 </div>
-
                 <h3 className="mt-5 text-3xl font-bold text-slate-900">
                   {stat.value}
                 </h3>
-
                 <p className="mt-2 text-xs font-medium text-emerald-600">
                   {stat.change}
                 </p>
@@ -301,116 +308,88 @@ export default function Dashboard() {
           })}
         </section>
 
-        {/* Smart Search */}
+        {/* Student Directory & Eligibility Preview */}
         <section className="mt-7 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2">
                 <SearchCheck className="text-indigo-600" size={23} />
                 <h2 className="text-xl font-bold text-slate-900">
-                  Smart Talent Finder
+                  Student Directory & CGPA Filter
                 </h2>
               </div>
-
-              <p className="mt-2 text-sm text-black-500">
-                Find students based on company requirements and skill matching.
+              <p className="mt-2 text-sm text-slate-500">
+                Live registered students from PostgreSQL. AI skill extraction connects in Module 2.
               </p>
             </div>
 
             <span className="rounded-lg bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-600">
               <BrainCircuit size={14} className="mr-1 inline" />
-              Smart Matching
+              Live Database
             </span>
           </div>
 
-          {/* Search input */}
-          <div className="mt-6 flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 focus-within:border-indigo-500">
-            <Search size={20} className="text-slate-400" />
+          <div className="mt-6 grid gap-3 sm:grid-cols-3">
+            <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 focus-within:border-indigo-500 sm:col-span-2">
+              <Search size={20} className="text-slate-400" />
+              <input
+                type="text"
+                placeholder="Search by name, email, roll no, or branch..."
+                className="w-full bg-transparent text-sm outline-none"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
 
-            <input
-              type="text"
-              placeholder="Search student by name, email or skills..."
-              className="w-full bg-transparent text-sm outline-none"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
-          </div>
-
-          {/* Requirements */}
-          <div className="mt-5 rounded-xl bg-slate-50 p-4">
-            <h3 className="mb-3 text-sm font-semibold text-slate-700">
-              Company Requirements
-            </h3>
-
-            <label className="mb-2 block text-xs text-black-500">
-              Required Skills
-            </label>
-
-            <input
-              value={requiredSkills}
-              onChange={e => setRequiredSkills(e.target.value)}
-              placeholder="Python, SQL, React"
-              className="w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-indigo-500"
-            />
-
-            <div className="mt-4 flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2">
               <div>
-                <label className="block text-xs text-slate-500">
-                  Minimum CGPA
+                <label className="block text-[11px] font-medium text-slate-500">
+                  Min CGPA
                 </label>
-
                 <input
                   type="number"
                   min="0"
                   max="10"
                   step="0.1"
                   value={minimumCgpa}
-                  onChange={e => setMinimumCgpa(e.target.value)}
-                  className="mt-1 w-24 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none"
+                  onChange={(e) => setMinimumCgpa(e.target.value)}
+                  className="w-20 bg-transparent text-sm font-semibold outline-none"
                 />
               </div>
-
-              <div className="mt-4 flex flex-wrap gap-2">
-                {skillRequirements.map(skill => (
-                  <span
-                    key={skill}
-                    className="rounded-md bg-indigo-100 px-3 py-1.5 text-xs font-medium capitalize text-indigo-700"
-                  >
-                    {skill}
-                  </span>
-                ))}
-              </div>
+              <div className="h-6 w-px bg-slate-200" />
+              <input
+                type="text"
+                placeholder="Branch..."
+                value={branchFilter}
+                onChange={(e) => setBranchFilter(e.target.value)}
+                className="w-full bg-transparent text-sm outline-none"
+              />
             </div>
           </div>
 
-          {/* Results */}
           <div className="mt-6 flex items-center justify-between">
-            <h3 className="font-semibold text-slate-800">
-              Matching Students
-            </h3>
-
+            <h3 className="font-semibold text-slate-800">Registered Students</h3>
             <span className="text-xs text-slate-500">
               {filteredStudents.length} results
             </span>
           </div>
 
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[850px] text-left">
+            <table className="w-full min-w-[820px] text-left">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500">
                   <th className="p-4">Student</th>
-                  <th className="p-4">Skills</th>
-                  <th className="p-4">Matched Skills</th>
-                  <th className="p-4">Match Score</th>
+                  <th className="p-4">Roll No / Branch</th>
                   <th className="p-4">CGPA</th>
-                  <th className="p-4">Eligibility</th>
+                  <th className="p-4">Backlogs</th>
+                  <th className="p-4">Resume</th>
+                  <th className="p-4">CGPA Check</th>
                   <th className="p-4">Action</th>
                 </tr>
               </thead>
 
               <tbody>
-                {filteredStudents.map(student => (
+                {filteredStudents.map((student) => (
                   <tr
                     key={student.id}
                     className="border-b border-slate-100 text-xs hover:bg-slate-50"
@@ -419,56 +398,54 @@ export default function Dashboard() {
                       <p className="font-semibold text-slate-800">
                         {student.full_name}
                       </p>
-                      <p className="mt-1 text-slate-400">
-                        {student.email}
+                      <p className="mt-1 text-slate-400">{student.email}</p>
+                    </td>
+
+                    <td className="p-4 text-slate-600">
+                      <p className="font-medium">{student.roll_no || "—"}</p>
+                      <p className="text-slate-400">
+                        {student.branch || "Branch not set"}
+                        {student.graduation_year ? ` · ${student.graduation_year}` : ""}
                       </p>
                     </td>
 
-                    <td className="max-w-48 whitespace-normal p-4 text-slate-600">
-                      {student.skills.join(", ")}
+                    <td className="p-4 font-semibold text-slate-800">
+                      {student.cgpaVal !== null ? student.cgpaVal : "—"}
+                    </td>
+
+                    <td className="p-4 text-slate-600">
+                      {student.active_backlogs ?? 0}
                     </td>
 
                     <td className="p-4">
-                      <div className="flex flex-wrap gap-1">
-                        {student.matchedSkills.map(skill => (
-                          <span
-                            key={skill}
-                            className="rounded bg-emerald-50 px-2 py-1 text-emerald-700"
-                          >
-                            {skill}
-                          </span>
-                        ))}
-                      </div>
+                      {student.resume_id ? (
+                        <button
+                          onClick={() => handleDownloadStudentResume(student)}
+                          className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700 hover:bg-emerald-100"
+                        >
+                          <Download size={13} />
+                          {student.resume_file_type?.toUpperCase() || "Resume"}
+                        </button>
+                      ) : (
+                        <span className="text-slate-400">Not uploaded</span>
+                      )}
                     </td>
 
                     <td className="p-4">
-                      <div className="flex items-center gap-2">
-                        <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-200">
-                          <div
-                            className="h-full rounded-full bg-indigo-600"
-                            style={{
-                              width: `${student.matchPercentage}%`,
-                            }}
-                          />
-                        </div>
-
-                        <strong className="text-indigo-600">
-                          {student.matchPercentage}%
-                        </strong>
-                      </div>
-                    </td>
-
-                    <td className="p-4 font-semibold">
-                      {student.cgpa}
-                    </td>
-
-                    <td className="p-4">
-                      <span className={`rounded-md px-2 py-1 ${
-                        student.isEligible
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-red-50 text-red-600"
-                      }`}>
-                        {student.isEligible ? "Eligible" : "Not eligible"}
+                      <span
+                        className={`rounded-md px-2 py-1 ${
+                          student.cgpaVal === null
+                            ? "bg-slate-100 text-slate-500"
+                            : student.isEligible
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-red-50 text-red-600"
+                        }`}
+                      >
+                        {student.cgpaVal === null
+                          ? "Incomplete"
+                          : student.isEligible
+                          ? "Meets CGPA"
+                          : "Below CGPA"}
                       </span>
                     </td>
 
@@ -483,13 +460,10 @@ export default function Dashboard() {
                   </tr>
                 ))}
 
-                {filteredStudents.length === 0 && (
+                {!loadingData && filteredStudents.length === 0 && (
                   <tr>
-                    <td
-                      colSpan="7"
-                      className="p-8 text-center text-slate-400"
-                    >
-                      No matching students found.
+                    <td colSpan="7" className="p-8 text-center text-slate-400">
+                      No students found yet. Register a student account to see live records.
                     </td>
                   </tr>
                 )}
@@ -498,78 +472,69 @@ export default function Dashboard() {
           </div>
         </section>
 
-        {/* Recent Activity and Placement */}
+        {/* Quick Overview */}
         <section className="mt-7 grid grid-cols-1 gap-6 lg:grid-cols-2">
-
           <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <h3 className="text-lg font-bold text-slate-900">
-              Recent Activity
+              Pending Company Approvals
             </h3>
-
-            {[
-              {
-                title: "New student registration",
-                desc: "Student profile submitted",
-                icon: Users,
-              },
-              {
-                title: "Company verification",
-                desc: "New company awaiting approval",
-                icon: Building2,
-              },
-              {
-                title: "Placement drive updated",
-                desc: "New drive information added",
-                icon: CalendarDays,
-              },
-            ].map((activity, index) => {
-              const Icon = activity.icon;
-
-              return (
-                <div
-                  key={index}
-                  className="flex items-center gap-4 border-b border-slate-100 py-4 last:border-0"
-                >
-                  <div className="rounded-xl bg-indigo-50 p-3 text-indigo-600">
-                    <Icon size={20} />
-                  </div>
-
-                  <div>
-                    <p className="text-sm font-semibold text-slate-800">
-                      {activity.title}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-400">
-                      {activity.desc}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
+            {companies.filter((c) => c.approval_status === "pending").length === 0 ? (
+              <p className="mt-4 text-sm text-slate-500">
+                No pending company requests right now.
+              </p>
+            ) : (
+              <div className="mt-4 space-y-3">
+                {companies
+                  .filter((c) => c.approval_status === "pending")
+                  .slice(0, 4)
+                  .map((company) => (
+                    <div
+                      key={company.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-4"
+                    >
+                      <div>
+                        <p className="text-sm font-semibold text-slate-800">
+                          {company.company_name || company.full_name}
+                        </p>
+                        <p className="text-xs text-slate-400">{company.email}</p>
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => handleApprovalChange(company.id, "approved")}
+                          className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          onClick={() => handleApprovalChange(company.id, "rejected")}
+                          className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-100"
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            )}
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-6">
-            <h3 className="text-lg font-bold text-slate-900">
-              Placement Overview
-            </h3>
-
+            <h3 className="text-lg font-bold text-slate-900">Resume Readiness</h3>
             <h2 className="mt-6 text-4xl font-bold text-indigo-600">
-              41.3%
+              {resumeCoverage}%
             </h2>
-
             <p className="mt-2 text-sm text-slate-500">
-              Students placed this academic year
+              Registered students who have uploaded a resume
             </p>
-
             <div className="mt-6 h-3 overflow-hidden rounded-full bg-slate-100">
               <div
-                className="h-full rounded-full bg-indigo-600"
-                style={{ width: "41.3%" }}
+                className="h-full rounded-full bg-indigo-600 transition-all"
+                style={{ width: `${resumeCoverage}%` }}
               />
             </div>
-
             <div className="mt-4 flex justify-between text-xs text-slate-500">
-              <span>186 Placed</span>
-              <span>450 Total Students</span>
+              <span>{overview.uploadedResumes} Resumes</span>
+              <span>{overview.totalStudents} Total Students</span>
             </div>
           </div>
         </section>
@@ -583,24 +548,22 @@ export default function Dashboard() {
 
   return (
     <div className="flex min-h-screen bg-slate-50">
-
       {/* SIDEBAR */}
-      <aside className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-slate-950 px-4 py-6 text-white transition-transform duration-300 lg:static lg:translate-x-0 ${
-        mobileMenu ? "translate-x-0" : "-translate-x-full"
-      }`}>
-
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-slate-950 px-4 py-6 text-white transition-transform duration-300 lg:static lg:translate-x-0 ${
+          mobileMenu ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
         <div className="mb-10 flex items-center gap-3 px-2">
           <div className="rounded-xl bg-indigo-600 p-3">
             <BrainCircuit size={25} />
           </div>
-
           <div>
             <h1 className="text-xl font-bold">PlaceSense</h1>
             <p className="text-[10px] tracking-[2px] text-slate-400">
               ADMIN PORTAL
             </p>
           </div>
-
           <button
             className="ml-auto lg:hidden"
             onClick={() => setMobileMenu(false)}
@@ -614,9 +577,8 @@ export default function Dashboard() {
         </p>
 
         <nav className="space-y-2">
-          {navigation.map(item => {
+          {navigation.map((item) => {
             const Icon = item.icon;
-
             return (
               <button
                 key={item.name}
@@ -632,6 +594,11 @@ export default function Dashboard() {
               >
                 <Icon size={19} />
                 {item.name}
+                {item.name === "Companies" && overview.pendingCompanies > 0 && (
+                  <span className="ml-auto rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-slate-950">
+                    {overview.pendingCompanies}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -642,14 +609,11 @@ export default function Dashboard() {
             <div className="rounded-full bg-indigo-100 p-3 text-indigo-700">
               <ShieldCheck size={20} />
             </div>
-
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold">
                 {user.full_name || "Administrator"}
               </p>
-              <p className="text-xs text-slate-400">
-                Placement Team
-              </p>
+              <p className="text-xs text-slate-400">Placement Team</p>
             </div>
           </div>
 
@@ -665,10 +629,8 @@ export default function Dashboard() {
 
       {/* MAIN */}
       <main className="min-w-0 flex-1">
-
         {/* HEADER */}
         <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white/95 px-5 py-4 backdrop-blur md:px-8">
-
           <div className="flex items-center gap-4">
             <button
               onClick={() => setMobileMenu(true)}
@@ -676,11 +638,8 @@ export default function Dashboard() {
             >
               <Menu size={24} />
             </button>
-
             <div>
-              <h1 className="text-xl font-bold text-slate-900">
-                {activePage}
-              </h1>
+              <h1 className="text-xl font-bold text-slate-900">{activePage}</h1>
               <p className="hidden text-xs text-slate-500 sm:block">
                 Welcome back to PlaceSense Administration
               </p>
@@ -688,7 +647,6 @@ export default function Dashboard() {
           </div>
 
           <div className="flex items-center gap-4">
-
             {/* Notification */}
             <div className="relative">
               <button
@@ -699,7 +657,6 @@ export default function Dashboard() {
                 className="relative rounded-xl border border-slate-200 p-3 text-slate-600 hover:bg-slate-50"
               >
                 <Bell size={20} />
-
                 {unreadCount > 0 && (
                   <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500 ring-2 ring-white" />
                 )}
@@ -717,11 +674,8 @@ export default function Dashboard() {
                     </button>
                   </div>
 
-                  {notifications.map(note => (
-                    <div
-                      key={note.id}
-                      className="border-t border-slate-100 py-3"
-                    >
+                  {notifications.map((note) => (
+                    <div key={note.id} className="border-t border-slate-100 py-3">
                       <p className="text-sm font-semibold text-slate-800">
                         {note.title}
                       </p>
@@ -733,12 +687,6 @@ export default function Dashboard() {
                       </p>
                     </div>
                   ))}
-
-                  {notifications.length === 0 && (
-                    <p className="py-4 text-center text-sm text-slate-400">
-                      No notifications.
-                    </p>
-                  )}
                 </div>
               )}
             </div>
@@ -748,16 +696,12 @@ export default function Dashboard() {
               <div className="rounded-full bg-indigo-100 p-2.5 text-indigo-600">
                 <RoleIcon size={20} />
               </div>
-
               <div>
                 <p className="text-sm font-semibold text-slate-800">
                   {user.full_name || "Administrator"}
                 </p>
-                <p className="text-xs capitalize text-slate-400">
-                  {user.role}
-                </p>
+                <p className="text-xs capitalize text-slate-400">{user.role}</p>
               </div>
-
               <ChevronDown size={16} className="text-slate-400" />
             </div>
           </div>
@@ -765,6 +709,20 @@ export default function Dashboard() {
 
         {/* PAGE CONTENT */}
         <div className="p-5 md:p-8">
+          {actionFeedback && (
+            <div
+              className={`mb-5 flex items-center justify-between rounded-xl border p-4 text-sm ${
+                actionFeedback.type === "success"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  : "border-red-200 bg-red-50 text-red-700"
+              }`}
+            >
+              <span>{actionFeedback.text}</span>
+              <button onClick={() => setActionFeedback(null)}>
+                <X size={16} />
+              </button>
+            </div>
+          )}
 
           {activePage === "Dashboard" && renderDashboard()}
 
@@ -772,61 +730,163 @@ export default function Dashboard() {
             <div className="rounded-2xl border border-slate-200 bg-white p-6">
               <h2 className="text-xl font-bold">Student Management</h2>
               <p className="mt-2 text-sm text-slate-500">
-                Search and review student profiles.
+                Review student academic records and uploaded resumes.
               </p>
 
               <div className="mt-5 flex items-center gap-3 rounded-xl border p-3">
                 <Search size={18} />
                 <input
                   className="w-full outline-none"
-                  placeholder="Search students..."
+                  placeholder="Search students by name, email, roll no, or branch..."
                   value={search}
-                  onChange={e => setSearch(e.target.value)}
+                  onChange={(e) => setSearch(e.target.value)}
                 />
               </div>
 
               <div className="mt-5 space-y-3">
-                {filteredStudents.map(student => (
+                {filteredStudents.map((student) => (
                   <div
                     key={student.id}
                     className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"
                   >
                     <div>
-                      <p className="font-semibold">
+                      <p className="font-semibold text-slate-800">
                         {student.full_name}
                       </p>
                       <p className="text-xs text-slate-500">
-                        {student.email}
-                      </p>
-                      <p className="mt-1 text-xs text-indigo-600">
-                        {student.skills.join(", ")}
+                        {student.email} · {student.branch || "Branch not set"} ·
+                        CGPA: {student.graduation_cgpa ?? "—"}
                       </p>
                     </div>
 
-                    <button
-                      onClick={() => setSelectedStudent(student)}
-                      className="rounded-lg bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-600"
-                    >
-                      View Profile
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {student.resume_id && (
+                        <button
+                          onClick={() => handleDownloadStudentResume(student)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                        >
+                          <Download size={14} />
+                          Resume
+                        </button>
+                      )}
+                      <button
+                        onClick={() => setSelectedStudent(student)}
+                        className="rounded-lg bg-indigo-50 px-4 py-2 text-xs font-semibold text-indigo-600 hover:bg-indigo-100"
+                      >
+                        View Profile
+                      </button>
+                    </div>
                   </div>
                 ))}
+
+                {!loadingData && filteredStudents.length === 0 && (
+                  <p className="py-6 text-center text-sm text-slate-400">
+                    No matching students found.
+                  </p>
+                )}
               </div>
             </div>
           )}
 
           {activePage === "Companies" && (
-            <div className="rounded-2xl border bg-white p-8">
-              <Building2 size={40} className="text-indigo-600" />
-              <h2 className="mt-4 text-xl font-bold">
-                Company Management
-              </h2>
-              <p className="mt-2 text-sm text-slate-500">
-                Manage company registrations, verification and company profiles.
-              </p>
-              <p className="mt-4 text-sm font-semibold text-amber-600">
-                Company API integration pending.
-              </p>
+            <div className="rounded-2xl border border-slate-200 bg-white p-6">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900">
+                    Company Verification & Management
+                  </h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Approve company accounts before they can post placement drives.
+                  </p>
+                </div>
+
+                <div className="flex gap-2">
+                  {["all", "pending", "approved", "rejected"].map((status) => (
+                    <button
+                      key={status}
+                      onClick={() => setCompanyFilter(status)}
+                      className={`rounded-lg px-3 py-2 text-xs font-semibold capitalize transition ${
+                        companyFilter === status
+                          ? "bg-indigo-600 text-white"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
+                      {status}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mt-6 space-y-4">
+                {filteredCompanies.map((company) => (
+                  <div
+                    key={company.id}
+                    className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 p-5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-bold text-slate-900">
+                          {company.company_name || company.full_name}
+                        </h3>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${
+                            company.approval_status === "approved"
+                              ? "bg-emerald-50 text-emerald-700"
+                              : company.approval_status === "rejected"
+                              ? "bg-red-50 text-red-700"
+                              : "bg-amber-50 text-amber-700"
+                          }`}
+                        >
+                          {company.approval_status}
+                        </span>
+                      </div>
+
+                      <p className="mt-1 text-xs text-slate-500">
+                        Contact: {company.full_name} ({company.email})
+                        {company.industry ? ` · ${company.industry}` : ""}
+                        {company.hr_contact ? ` · HR: ${company.hr_contact}` : ""}
+                      </p>
+
+                      {company.website && (
+                        <p className="mt-1 text-xs text-indigo-600">
+                          {company.website}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {company.approval_status !== "approved" && (
+                        <button
+                          onClick={() =>
+                            handleApprovalChange(company.id, "approved")
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                        >
+                          <CheckCircle2 size={14} />
+                          Approve
+                        </button>
+                      )}
+                      {company.approval_status !== "rejected" && (
+                        <button
+                          onClick={() =>
+                            handleApprovalChange(company.id, "rejected")
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-600 hover:bg-red-100"
+                        >
+                          <XCircle size={14} />
+                          Reject
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+
+                {!loadingData && filteredCompanies.length === 0 && (
+                  <p className="py-8 text-center text-sm text-slate-400">
+                    No companies found in this category.
+                  </p>
+                )}
+              </div>
             </div>
           )}
 
@@ -837,10 +897,8 @@ export default function Dashboard() {
                 Placement Drive Management
               </h2>
               <p className="mt-2 text-sm text-slate-500">
-                Manage placement opportunities, eligibility criteria and application deadlines.
-              </p>
-              <p className="mt-4 text-sm font-semibold text-amber-600">
-                Placement drive API integration pending.
+                Create company drives, eligibility rules, and skill match scoring
+                in Module 3.
               </p>
             </div>
           )}
@@ -848,25 +906,30 @@ export default function Dashboard() {
           {activePage === "Analytics" && (
             <div className="rounded-2xl border bg-white p-8">
               <ChartNoAxesCombined size={40} className="text-indigo-600" />
-              <h2 className="mt-4 text-xl font-bold">
-                Placement Analytics
-              </h2>
+              <h2 className="mt-4 text-xl font-bold">Placement Analytics</h2>
               <p className="mt-2 text-sm text-slate-500">
-                Track placement percentages, student skill distribution and company hiring activity.
+                Live platform counts from PostgreSQL. Rejection & weak-area charts
+                unlock in Module 4.
               </p>
 
               <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div className="rounded-xl bg-indigo-50 p-5">
                   <p className="text-xs text-slate-500">Total Students</p>
-                  <h3 className="mt-2 text-2xl font-bold">450</h3>
+                  <h3 className="mt-2 text-2xl font-bold">
+                    {overview.totalStudents}
+                  </h3>
                 </div>
                 <div className="rounded-xl bg-emerald-50 p-5">
-                  <p className="text-xs text-slate-500">Placed Students</p>
-                  <h3 className="mt-2 text-2xl font-bold">186</h3>
+                  <p className="text-xs text-slate-500">Resumes Uploaded</p>
+                  <h3 className="mt-2 text-2xl font-bold">
+                    {overview.uploadedResumes}
+                  </h3>
                 </div>
                 <div className="rounded-xl bg-amber-50 p-5">
-                  <p className="text-xs text-slate-500">Placement Rate</p>
-                  <h3 className="mt-2 text-2xl font-bold">41.3%</h3>
+                  <p className="text-xs text-slate-500">Approved Companies</p>
+                  <h3 className="mt-2 text-2xl font-bold">
+                    {overview.approvedCompanies}
+                  </h3>
                 </div>
               </div>
             </div>
@@ -875,13 +938,10 @@ export default function Dashboard() {
           {activePage === "Settings" && (
             <div className="rounded-2xl border bg-white p-8">
               <Settings size={40} className="text-indigo-600" />
-              <h2 className="mt-4 text-xl font-bold">
-                Admin Settings
-              </h2>
+              <h2 className="mt-4 text-xl font-bold">Admin Settings</h2>
               <p className="mt-2 text-sm text-slate-500">
                 Administrator account: {user.email || user.full_name}
               </p>
-
               <button
                 onClick={handleLogout}
                 className="mt-6 rounded-xl bg-red-50 px-5 py-3 text-sm font-semibold text-red-600"
@@ -898,12 +958,8 @@ export default function Dashboard() {
       {selectedStudent && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4">
           <div className="w-full max-w-lg rounded-2xl bg-white p-7 shadow-2xl">
-
             <div className="flex items-center justify-between">
-              <h2 className="text-xl font-bold">
-                Student Profile
-              </h2>
-
+              <h2 className="text-xl font-bold">Student Academic Profile</h2>
               <button
                 onClick={() => setSelectedStudent(null)}
                 className="rounded-lg p-2 hover:bg-slate-100"
@@ -913,99 +969,70 @@ export default function Dashboard() {
             </div>
 
             <div className="mt-6">
-              <h3 className="text-lg font-bold">
-                {selectedStudent.full_name}
-              </h3>
-
+              <h3 className="text-lg font-bold">{selectedStudent.full_name}</h3>
               <p className="mt-1 text-sm text-slate-500">
                 {selectedStudent.email}
               </p>
 
-              <div className="mt-5 grid grid-cols-2 gap-3">
-                <div className="rounded-xl bg-slate-50 p-4">
-                  <p className="text-xs text-slate-500">Course</p>
+              <div className="mt-5 grid grid-cols-2 gap-3 text-sm">
+                <div className="rounded-xl bg-slate-50 p-3.5">
+                  <p className="text-xs text-slate-500">Roll No / PRN</p>
                   <p className="mt-1 font-bold">
-                    {selectedStudent.course}
+                    {selectedStudent.roll_no || "—"}
                   </p>
                 </div>
-
-                <div className="rounded-xl bg-slate-50 p-4">
-                  <p className="text-xs text-slate-500">CGPA</p>
+                <div className="rounded-xl bg-slate-50 p-3.5">
+                  <p className="text-xs text-slate-500">Branch / Year</p>
                   <p className="mt-1 font-bold">
-                    {selectedStudent.cgpa}
+                    {selectedStudent.branch || "—"}
+                    {selectedStudent.graduation_year
+                      ? ` (${selectedStudent.graduation_year})`
+                      : ""}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3.5">
+                  <p className="text-xs text-slate-500">10th / 12th %</p>
+                  <p className="mt-1 font-bold">
+                    {selectedStudent.tenth_percent ?? "—"}% /{" "}
+                    {selectedStudent.twelfth_percent ?? "—"}%
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3.5">
+                  <p className="text-xs text-slate-500">CGPA / Backlogs</p>
+                  <p className="mt-1 font-bold">
+                    {selectedStudent.graduation_cgpa ?? "—"} /{" "}
+                    {selectedStudent.active_backlogs ?? 0} backlogs
                   </p>
                 </div>
               </div>
 
-              <h3 className="mt-6 font-semibold">All Skills</h3>
-
-              <div className="mt-3 flex flex-wrap gap-2">
-                {selectedStudent.skills.map(skill => (
-                  <span
-                    key={skill}
-                    className="rounded-lg bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700"
-                  >
-                    {skill}
-                  </span>
-                ))}
-              </div>
-
-              <h3 className="mt-6 font-semibold text-emerald-700">
-                Matched Skills
-              </h3>
-
-              <div className="mt-2 flex flex-wrap gap-2">
-                {selectedStudent.matchedSkills.map(skill => (
-                  <span
-                    key={skill}
-                    className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700"
-                  >
-                    <CheckCircle2 size={13} className="mr-1 inline" />
-                    {skill}
-                  </span>
-                ))}
-              </div>
-
-              <h3 className="mt-5 font-semibold text-red-600">
-                Missing Skills
-              </h3>
-
-              <div className="mt-2 flex flex-wrap gap-2">
-                {selectedStudent.missingSkills.map(skill => (
-                  <span
-                    key={skill}
-                    className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600"
-                  >
-                    {skill}
-                  </span>
-                ))}
-                {selectedStudent.missingSkills.length === 0 && (
-                  <p className="text-sm text-emerald-600">
-                    All required skills matched!
+              <div className="mt-5 rounded-xl border border-slate-200 p-4">
+                <p className="text-xs font-semibold text-slate-500">
+                  ACTIVE RESUME
+                </p>
+                {selectedStudent.resume_id ? (
+                  <div className="mt-2 flex items-center justify-between gap-3">
+                    <span className="truncate text-sm font-medium text-slate-800">
+                      {selectedStudent.resume_file_name}
+                    </span>
+                    <button
+                      onClick={() => handleDownloadStudentResume(selectedStudent)}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                    >
+                      <Download size={14} />
+                      Download
+                    </button>
+                  </div>
+                ) : (
+                  <p className="mt-2 text-sm text-slate-400">
+                    No resume uploaded yet.
                   </p>
                 )}
               </div>
-
-              <div className="mt-6 rounded-xl bg-indigo-50 p-4">
-                <p className="text-xs font-medium text-indigo-700">
-                  Overall Skill Match
-                </p>
-
-                <h2 className="mt-2 text-3xl font-bold text-indigo-700">
-                  {selectedStudent.matchPercentage}%
-                </h2>
-              </div>
-
-              <p className="mt-4 text-xs text-slate-400">
-                Eligibility: {selectedStudent.isEligible
-                  ? "Meets minimum CGPA requirement"
-                  : "Does not meet minimum CGPA requirement"}
-              </p>
             </div>
           </div>
         </div>
       )}
-
     </div>
   );
 }

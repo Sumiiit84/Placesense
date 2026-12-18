@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
+  API_BASE,
+  getDashboardPathForRole,
+  setStoredAuth,
+} from "./api.js";
+import {
   ArrowRight,
   BrainCircuit,
   Building2,
@@ -52,7 +57,7 @@ export default function App() {
     setMessage("");
 
     try {
-      const response = await fetch("http://localhost:5000/api/auth/login", {
+      const response = await fetch(`${API_BASE}/api/auth/login`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -71,27 +76,13 @@ export default function App() {
         return;
       }
 
-      if (remember) {
-        localStorage.setItem("placesense_token", data.token);
-      } else {
-        sessionStorage.setItem("placesense_token", data.token);
-      }
-
-      sessionStorage.setItem("placesense_user", JSON.stringify(data.user));
+      setStoredAuth(data.token, data.user, remember);
 
       setMessage("Login successful! Welcome to PlaceSense.");
 
       setTimeout(() => {
-        const userRole = data.user.role.toLowerCase();
-
-        if (userRole === "student") {
-          navigate("/student");
-        } 
-        
-        else {
-          navigate("/dashboard");
-        }
-      }, 800);
+        navigate(getDashboardPathForRole(data.user.role));
+      }, 600);
 
       console.log("Logged-in user:", data.user);
     } catch (error) {
@@ -112,7 +103,7 @@ export default function App() {
 
     try {
       const response = await fetch(
-        "http://localhost:5000/api/auth/forgot-password",
+        `${API_BASE}/api/auth/forgot-password`,
         {
           method: "POST",
           headers: {

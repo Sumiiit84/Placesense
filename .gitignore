@@ -8,3 +8,7 @@ node_modules/
 
 # Build files
 dist/
+
+# Uploaded resumes
+backend/uploads/*
+!backend/uploads/.gitkeep
