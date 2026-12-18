@@ -1,0 +1,87 @@
+{
+  "Programming Languages": {
+    "Python": ["python", "python3", "python 3"],
+    "Java": ["java", "core java", "java 8", "java 11", "java 17", "j2ee"],
+    "JavaScript": ["javascript", "js", "es6", "ecmascript"],
+    "TypeScript": ["typescript", "ts"],
+    "C++": ["c++", "cpp"],
+    "C#": ["c#", "c sharp", "csharp"],
+    "C": ["c language", "c programming"],
+    "Go": ["golang", "go language"],
+    "PHP": ["php"],
+    "Ruby": ["ruby"],
+    "Kotlin": ["kotlin"],
+    "Dart": ["dart"],
+    "R": ["r programming", "r language"]
+  },
+  "Frontend": {
+    "React": ["react", "reactjs", "react.js"],
+    "Next.js": ["next.js", "nextjs", "next js"],
+    "Angular": ["angular", "angularjs"],
+    "Vue.js": ["vue", "vuejs", "vue.js"],
+    "HTML5": ["html", "html5"],
+    "CSS3": ["css", "css3"],
+    "Tailwind CSS": ["tailwind", "tailwindcss", "tailwind css"],
+    "Bootstrap": ["bootstrap"],
+    "Redux": ["redux", "redux toolkit"],
+    "React Native": ["react native"],
+    "Flutter": ["flutter"]
+  },
+  "Backend & Frameworks": {
+    "Node.js": ["node.js", "nodejs", "node js"],
+    "Express.js": ["express", "expressjs", "express.js"],
+    "Django": ["django", "django rest framework", "drf"],
+    "Flask": ["flask"],
+    "FastAPI": ["fastapi", "fast api"],
+    "Spring Boot": ["spring boot", "springboot", "spring framework"],
+    "ASP.NET": ["asp.net", ".net", "dotnet"],
+    "REST API": ["rest api", "restful api", "rest apis", "restful services", "restful"],
+    "GraphQL": ["graphql"],
+    "Microservices": ["microservices", "microservice"]
+  },
+  "Databases": {
+    "PostgreSQL": ["postgresql", "postgres", "psql"],
+    "MySQL": ["mysql"],
+    "MongoDB": ["mongodb", "mongo"],
+    "SQLite": ["sqlite", "sqlite3"],
+    "Oracle SQL": ["oracle", "oracle sql", "pl/sql"],
+    "Redis": ["redis"],
+    "Firebase": ["firebase", "firestore"],
+    "SQL": ["sql", "structured query language"]
+  },
+  "Cloud & DevOps": {
+    "AWS": ["aws", "amazon web services", "ec2", "aws s3", "aws lambda"],
+    "Google Cloud": ["gcp", "google cloud", "google cloud platform"],
+    "Azure": ["azure", "microsoft azure"],
+    "Docker": ["docker", "docker compose"],
+    "Kubernetes": ["kubernetes", "k8s"],
+    "Git": ["git"],
+    "GitHub": ["github"],
+    "GitLab CI/CD": ["gitlab", "gitlab ci/cd", "ci/cd", "github actions", "jenkins"],
+    "Linux": ["linux", "ubuntu", "shell scripting", "bash"]
+  },
+  "Data Science & AI": {
+    "Machine Learning": ["machine learning", "ml"],
+    "Deep Learning": ["deep learning", "neural networks"],
+    "Scikit-learn": ["scikit-learn", "sklearn", "scikit learn"],
+    "Pandas": ["pandas"],
+    "NumPy": ["numpy"],
+    "TensorFlow": ["tensorflow"],
+    "PyTorch": ["pytorch"],
+    "NLP": ["nlp", "natural language processing"],
+    "Computer Vision": ["computer vision", "opencv"],
+    "Power BI": ["power bi", "powerbi"],
+    "Tableau": ["tableau"],
+    "Excel": ["ms excel", "microsoft excel", "excel"]
+  },
+  "Tools & CS Fundamentals": {
+    "Data Structures & Algorithms": ["dsa", "data structures", "algorithms", "data structures and algorithms"],
+    "OOP": ["oop", "oops", "object oriented programming", "object-oriented programming"],
+    "DBMS": ["dbms", "database management system", "database management systems"],
+    "Operating Systems": ["operating systems", "operating system"],
+    "Computer Networks": ["computer networks", "tcp/ip"],
+    "Postman": ["postman"],
+    "Figma": ["figma"],
+    "Testing": ["junit", "pytest", "jest", "selenium", "unit testing"]
+  }
+}

@@ -13,6 +13,10 @@ import {
   CheckCircle,
   Download,
   Save,
+  Sparkles,
+  RefreshCw,
+  FolderGit2,
+  Award,
   X,
 } from "lucide-react";
 import {
@@ -49,21 +53,23 @@ export default function Student() {
   const [profileMessage, setProfileMessage] = useState(null);
 
   const [activeResume, setActiveResume] = useState(null);
+  const [analysis, setAnalysis] = useState(null);
   const [uploadingResume, setUploadingResume] = useState(false);
+  const [analyzingResume, setAnalyzingResume] = useState(false);
   const [resumeMessage, setResumeMessage] = useState(null);
 
   const [notifications] = useState([
     {
       id: 1,
-      title: "Complete Academic Profile",
-      message: "Save your CGPA, 10th/12th marks, and branch for eligibility checks.",
+      title: "AI Resume Analysis Ready",
+      message: "Upload your PDF or DOCX resume to extract skills, projects, and education.",
       time: "Today",
       unread: true,
     },
     {
       id: 2,
-      title: "Resume Upload",
-      message: "Upload your latest PDF or DOCX resume.",
+      title: "Complete Academic Profile",
+      message: "Save your CGPA, 10th/12th marks, and branch for eligibility checks.",
       time: "Today",
       unread: true,
     },
@@ -102,6 +108,7 @@ export default function Student() {
           });
         }
         setActiveResume(data.activeResume || null);
+        setAnalysis(data.analysis || null);
       } catch (error) {
         if (error.status === 401) {
           clearStoredAuth();
@@ -182,8 +189,11 @@ export default function Student() {
         body: formData,
       });
       setActiveResume(data.resume);
+      if (data.analysis) {
+        setAnalysis(data.analysis);
+      }
       setResumeMessage({
-        type: "success",
+        type: data.analysis?.analysis_status === "completed" ? "success" : "warning",
         text: data.message || "Resume uploaded successfully!",
       });
     } catch (error) {
@@ -191,6 +201,30 @@ export default function Student() {
     } finally {
       setUploadingResume(false);
       event.target.value = "";
+    }
+  }
+
+  async function handleReanalyzeResume() {
+    if (!activeResume) return;
+    setAnalyzingResume(true);
+    setResumeMessage(null);
+
+    try {
+      const data = await apiFetch(`/api/resumes/${activeResume.id}/analyze`, {
+        method: "POST",
+      });
+      setAnalysis(data.analysis);
+      setResumeMessage({
+        type: "success",
+        text: data.message || "Resume analyzed successfully!",
+      });
+    } catch (error) {
+      if (error.data?.analysis) {
+        setAnalysis(error.data.analysis);
+      }
+      setResumeMessage({ type: "error", text: error.message });
+    } finally {
+      setAnalyzingResume(false);
     }
   }
 
@@ -213,6 +247,10 @@ export default function Student() {
       academicForm.graduation_cgpa !== "" &&
       academicForm.graduation_year !== ""
   );
+
+  const extractedSkills = Array.isArray(analysis?.skills) ? analysis.skills : [];
+  const skillCategories = analysis?.skill_categories || {};
+  const hasAnalysis = analysis?.analysis_status === "completed";
 
   return (
     <main className="min-h-screen bg-slate-50">
@@ -337,8 +375,8 @@ export default function Student() {
             Welcome, {user.full_name || "Student"}!
           </h2>
           <p className="mt-3 max-w-xl text-sm text-indigo-100">
-            Keep your academic record and resume up to date so PlaceSense can match
-            you with eligible drives and analyze your skills.
+            Keep your academic record and resume up to date so PlaceSense AI
+            can extract your skills and match you with eligible drives.
           </p>
         </section>
 
@@ -370,31 +408,40 @@ export default function Student() {
               <BrainCircuit className="text-purple-600" size={28} />
               <span
                 className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-                  activeResume
+                  hasAnalysis
                     ? "bg-emerald-50 text-emerald-700"
+                    : activeResume
+                    ? "bg-amber-50 text-amber-700"
                     : "bg-slate-100 text-slate-600"
                 }`}
               >
-                {activeResume ? "Uploaded" : "Pending"}
+                {hasAnalysis
+                  ? `${extractedSkills.length} Skills Found`
+                  : activeResume
+                  ? "Pending AI"
+                  : "No Resume"}
               </span>
             </div>
             <h3 className="mt-5 font-semibold text-slate-800">
-              Resume Status
+              AI Resume Insights
             </h3>
             <p className="mt-2 truncate text-sm text-slate-500">
-              {activeResume
+              {hasAnalysis
+                ? extractedSkills.slice(0, 4).join(", ") || "Analyzed"
+                : activeResume
                 ? activeResume.file_name
-                : "Upload a PDF or DOCX resume to unlock AI analysis."}
+                : "Upload a PDF or DOCX resume to extract skills."}
             </p>
           </div>
 
           <div className="rounded-2xl border bg-white p-6 shadow-sm">
             <TrendingUp className="text-green-600" size={28} />
             <h3 className="mt-5 font-semibold text-slate-800">
-              AI Skill & Drive Matching
+              Drive & Skill Matching
             </h3>
             <p className="mt-2 text-sm text-slate-500">
-              Automated resume parsing and drive eligibility checks unlock in Modules 2 & 3.
+              Your extracted skills will power automated drive eligibility and
+              gap analysis in Module 3.
             </p>
           </div>
         </section>
@@ -607,7 +654,7 @@ export default function Student() {
               <div>
                 <h2 className="text-xl font-bold text-slate-800">My Resume</h2>
                 <p className="text-sm text-slate-500">
-                  Upload and manage your latest resume (stored securely on server).
+                  Uploading automatically runs AI skill & section extraction.
                 </p>
               </div>
             </div>
@@ -633,19 +680,36 @@ export default function Student() {
                 className="hidden"
               />
 
-              <button
-                type="button"
-                disabled={uploadingResume}
-                onClick={() => fileInputRef.current.click()}
-                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
-              >
-                <Upload size={17} />
-                {uploadingResume
-                  ? "Uploading..."
-                  : activeResume
-                  ? "Replace Resume"
-                  : "Choose Resume"}
-              </button>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  disabled={uploadingResume}
+                  onClick={() => fileInputRef.current.click()}
+                  className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                >
+                  <Upload size={17} />
+                  {uploadingResume
+                    ? "Uploading & Analyzing..."
+                    : activeResume
+                    ? "Replace Resume"
+                    : "Choose Resume"}
+                </button>
+
+                {activeResume && (
+                  <button
+                    type="button"
+                    disabled={analyzingResume}
+                    onClick={handleReanalyzeResume}
+                    className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-white px-4 py-3 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-60"
+                  >
+                    <RefreshCw
+                      size={16}
+                      className={analyzingResume ? "animate-spin" : ""}
+                    />
+                    {analyzingResume ? "Analyzing..." : "Re-analyze"}
+                  </button>
+                )}
+              </div>
 
               {activeResume && (
                 <div className="mx-auto mt-5 flex items-center justify-between gap-3 rounded-xl border bg-white p-4 text-left">
@@ -681,6 +745,8 @@ export default function Student() {
                   className={`mt-4 rounded-xl border p-3 text-sm ${
                     resumeMessage.type === "success"
                       ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : resumeMessage.type === "warning"
+                      ? "border-amber-200 bg-amber-50 text-amber-800"
                       : "border-red-200 bg-red-50 text-red-700"
                   }`}
                 >
@@ -690,6 +756,155 @@ export default function Student() {
             </div>
           </section>
         </div>
+
+        {/* AI RESUME INSIGHTS SECTION */}
+        <section className="mt-8 rounded-2xl border bg-white p-7 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="rounded-xl bg-purple-50 p-3">
+                <Sparkles className="text-purple-600" size={24} />
+              </div>
+              <div>
+                <h2 className="text-xl font-bold text-slate-800">
+                  AI Resume Analysis Results
+                </h2>
+                <p className="text-sm text-slate-500">
+                  Automatically extracted skills, education, projects, and experience.
+                </p>
+              </div>
+            </div>
+
+            {analysis && (
+              <span
+                className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                  hasAnalysis
+                    ? "bg-emerald-50 text-emerald-700"
+                    : "bg-amber-50 text-amber-700"
+                }`}
+              >
+                {hasAnalysis
+                  ? `${extractedSkills.length} Skills Extracted`
+                  : `Status: ${analysis.analysis_status}`}
+              </span>
+            )}
+          </div>
+
+          {!activeResume ? (
+            <p className="mt-5 rounded-xl bg-slate-50 p-5 text-sm text-slate-500">
+              Upload your PDF or DOCX resume above to view your extracted skills and resume insights.
+            </p>
+          ) : !hasAnalysis ? (
+            <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-800">
+              <p className="font-semibold">AI analysis not completed yet.</p>
+              {analysis?.error_message && (
+                <p className="mt-1 text-xs">{analysis.error_message}</p>
+              )}
+              <p className="mt-2 text-xs">
+                Make sure the Python AI service is running on port 8000, then click{" "}
+                <strong>Re-analyze</strong> above.
+              </p>
+            </div>
+          ) : (
+            <div className="mt-6 space-y-6">
+              {/* Skills grouped by category */}
+              <div>
+                <h3 className="text-sm font-bold text-slate-800">
+                  Extracted Skills ({extractedSkills.length})
+                </h3>
+                {Object.keys(skillCategories).length > 0 ? (
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {Object.entries(skillCategories).map(([category, items]) => (
+                      <div
+                        key={category}
+                        className="rounded-xl border border-slate-100 bg-slate-50 p-4"
+                      >
+                        <p className="text-xs font-semibold text-slate-500">
+                          {category}
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {items.map((skill) => (
+                            <span
+                              key={skill}
+                              className="rounded-md bg-indigo-100 px-2.5 py-1 text-xs font-medium text-indigo-700"
+                            >
+                              {skill}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-sm text-slate-500">
+                    No dictionary skills detected yet.
+                  </p>
+                )}
+              </div>
+
+              {/* Education, Projects, Experience */}
+              <div className="grid gap-5 lg:grid-cols-3">
+                <div className="rounded-xl border border-slate-200 p-5">
+                  <div className="flex items-center gap-2 font-bold text-slate-800">
+                    <GraduationCap size={18} className="text-indigo-600" />
+                    Education
+                  </div>
+                  <ul className="mt-3 space-y-2 text-xs text-slate-600">
+                    {(analysis.education || []).length > 0 ? (
+                      analysis.education.map((item, idx) => (
+                        <li key={idx} className="rounded-lg bg-slate-50 p-2.5">
+                          {item}
+                        </li>
+                      ))
+                    ) : (
+                      <li className="text-slate-400">No education entries extracted.</li>
+                    )}
+                  </ul>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 p-5">
+                  <div className="flex items-center gap-2 font-bold text-slate-800">
+                    <FolderGit2 size={18} className="text-purple-600" />
+                    Projects
+                  </div>
+                  <ul className="mt-3 space-y-2 text-xs text-slate-600">
+                    {(analysis.projects || []).length > 0 ? (
+                      analysis.projects.map((item, idx) => (
+                        <li key={idx} className="rounded-lg bg-slate-50 p-2.5">
+                          {item}
+                        </li>
+                      ))
+                    ) : (
+                      <li className="text-slate-400">No projects extracted.</li>
+                    )}
+                  </ul>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 p-5">
+                  <div className="flex items-center gap-2 font-bold text-slate-800">
+                    <Award size={18} className="text-emerald-600" />
+                    Experience & Certifications
+                  </div>
+                  <ul className="mt-3 space-y-2 text-xs text-slate-600">
+                    {[...(analysis.experience || []), ...(analysis.certifications || [])]
+                      .length > 0 ? (
+                      [...(analysis.experience || []), ...(analysis.certifications || [])].map(
+                        (item, idx) => (
+                          <li key={idx} className="rounded-lg bg-slate-50 p-2.5">
+                            {item}
+                          </li>
+                        )
+                      )
+                    ) : (
+                      <li className="text-slate-400">
+                        No experience or certifications extracted.
+                      </li>
+                    )}
+                  </ul>
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
 
         {/* QUICK INFORMATION */}
         <section className="mt-8 rounded-2xl border bg-white p-7 shadow-sm">

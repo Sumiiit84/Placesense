@@ -3,6 +3,11 @@ import path from "path";
 import { fileURLToPath } from "url";
 import multer from "multer";
 import pool from "../config/db.js";
+import {
+  analyzeResumeFile,
+  saveFailedResumeAnalysis,
+  saveResumeAnalysis,
+} from "../services/aiClient.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const UPLOADS_DIR = path.resolve(__dirname, "../uploads");
@@ -50,8 +55,33 @@ export const resumeUploadMiddleware = multer({
   },
 }).single("resume");
 
+async function runAnalysisForStoredResume({ resumeId, studentId, filePath, fileName, fileType }) {
+  const mimeType =
+    fileType === "pdf"
+      ? "application/pdf"
+      : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+  try {
+    const analysisData = await analyzeResumeFile(filePath, fileName, mimeType);
+    const saved = await saveResumeAnalysis(pool, {
+      resumeId,
+      studentId,
+      analysis: analysisData,
+    });
+    return { ok: true, analysis: saved };
+  } catch (error) {
+    console.warn("AI resume analysis warning:", error.message);
+    const saved = await saveFailedResumeAnalysis(pool, {
+      resumeId,
+      studentId,
+      errorMessage: error.message,
+    });
+    return { ok: false, analysis: saved, error: error.message };
+  }
+}
+
 /**
- * Handles student resume upload, deactivating prior active resumes.
+ * Handles student resume upload, deactivating prior active resumes and triggering AI analysis.
  */
 export const uploadResume = async (req, res) => {
   if (!req.file) {
@@ -60,8 +90,11 @@ export const uploadResume = async (req, res) => {
 
   const client = await pool.connect();
   const storedFileName = req.file.filename;
-  const fileType = ALLOWED_MIME_TYPES.get(req.file.mimetype) ||
+  const fileType =
+    ALLOWED_MIME_TYPES.get(req.file.mimetype) ||
     path.extname(req.file.originalname).replace(".", "").toLowerCase();
+
+  let uploadedResume = null;
 
   try {
     await client.query("BEGIN");
@@ -88,12 +121,8 @@ export const uploadResume = async (req, res) => {
       ]
     );
 
+    uploadedResume = result.rows[0];
     await client.query("COMMIT");
-
-    return res.status(201).json({
-      message: "Resume uploaded successfully!",
-      resume: result.rows[0],
-    });
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
     fs.unlink(path.join(UPLOADS_DIR, storedFileName), () => {});
@@ -101,6 +130,127 @@ export const uploadResume = async (req, res) => {
     return res.status(500).json({ message: "Failed to save uploaded resume." });
   } finally {
     client.release();
+  }
+
+  const analysisResult = await runAnalysisForStoredResume({
+    resumeId: uploadedResume.id,
+    studentId: req.user.id,
+    filePath: path.join(UPLOADS_DIR, storedFileName),
+    fileName: uploadedResume.file_name,
+    fileType: uploadedResume.file_type,
+  });
+
+  return res.status(201).json({
+    message: analysisResult.ok
+      ? "Resume uploaded and analyzed successfully!"
+      : "Resume uploaded! AI analysis is pending (ensure AI service is running).",
+    resume: uploadedResume,
+    analysis: analysisResult.analysis,
+  });
+};
+
+/**
+ * Triggers or re-runs AI analysis for a stored resume.
+ */
+export const analyzeResumeById = async (req, res) => {
+  try {
+    const resumeId = Number(req.params.id);
+    if (!Number.isInteger(resumeId) || resumeId <= 0) {
+      return res.status(400).json({ message: "Invalid resume ID." });
+    }
+
+    const result = await pool.query(
+      `SELECT id, student_id, file_name, file_path, file_type
+       FROM resumes
+       WHERE id = $1`,
+      [resumeId]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: "Resume not found." });
+    }
+
+    const resume = result.rows[0];
+    const role = String(req.user.role || "").toLowerCase();
+
+    if (role === "student" && resume.student_id !== req.user.id) {
+      return res.status(403).json({ message: "Access denied." });
+    }
+
+    const safeFilePath = path.join(UPLOADS_DIR, path.basename(resume.file_path));
+    if (!fs.existsSync(safeFilePath)) {
+      return res.status(404).json({ message: "Resume file not found on server." });
+    }
+
+    const analysisResult = await runAnalysisForStoredResume({
+      resumeId: resume.id,
+      studentId: resume.student_id,
+      filePath: safeFilePath,
+      fileName: resume.file_name,
+      fileType: resume.file_type,
+    });
+
+    if (!analysisResult.ok) {
+      return res.status(502).json({
+        message: `AI service error: ${analysisResult.error}`,
+        analysis: analysisResult.analysis,
+      });
+    }
+
+    return res.json({
+      message: "Resume analyzed successfully!",
+      analysis: analysisResult.analysis,
+    });
+  } catch (error) {
+    console.error("Analyze resume error:", error.message);
+    return res.status(500).json({ message: "Failed to analyze resume." });
+  }
+};
+
+/**
+ * Fetches structured AI analysis for a resume.
+ */
+export const getResumeAnalysis = async (req, res) => {
+  try {
+    const resumeId = Number(req.params.id);
+    if (!Number.isInteger(resumeId) || resumeId <= 0) {
+      return res.status(400).json({ message: "Invalid resume ID." });
+    }
+
+    const result = await pool.query(
+      `SELECT
+         ra.id,
+         ra.resume_id,
+         ra.student_id,
+         ra.skills,
+         ra.skill_categories,
+         ra.education,
+         ra.projects,
+         ra.experience,
+         ra.certifications,
+         ra.skill_count,
+         ra.analysis_status,
+         ra.error_message,
+         ra.analyzed_at
+       FROM resume_analyses ra
+       WHERE ra.resume_id = $1`,
+      [resumeId]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: "No AI analysis found for this resume." });
+    }
+
+    const analysis = result.rows[0];
+    const role = String(req.user.role || "").toLowerCase();
+    if (role === "student" && analysis.student_id !== req.user.id) {
+      return res.status(403).json({ message: "Access denied." });
+    }
+
+    return res.json({ analysis });
+  } catch (error) {
+    console.error("Get resume analysis error:", error.message);
+    return res.status(500).json({ message: "Failed to load resume analysis." });
   }
 };
 

@@ -5,7 +5,7 @@ import pool from "../config/db.js";
  */
 export const getAdminOverview = async (req, res) => {
   try {
-    const [studentsRes, companiesRes, resumesRes] = await Promise.all([
+    const [studentsRes, companiesRes, resumesRes, analyzedRes] = await Promise.all([
       pool.query("SELECT COUNT(*)::int AS total FROM users WHERE role = 'student'"),
       pool.query(`
         SELECT
@@ -16,6 +16,7 @@ export const getAdminOverview = async (req, res) => {
         WHERE role = 'company'
       `),
       pool.query("SELECT COUNT(*)::int AS total FROM resumes WHERE is_active = TRUE"),
+      pool.query("SELECT COUNT(*)::int AS total FROM resume_analyses WHERE analysis_status = 'completed'"),
     ]);
 
     return res.json({
@@ -24,6 +25,7 @@ export const getAdminOverview = async (req, res) => {
       pendingCompanies: companiesRes.rows[0]?.pending ?? 0,
       approvedCompanies: companiesRes.rows[0]?.approved ?? 0,
       uploadedResumes: resumesRes.rows[0]?.total ?? 0,
+      analyzedResumes: analyzedRes.rows[0]?.total ?? 0,
     });
   } catch (error) {
     console.error("Admin overview error:", error.message);
@@ -142,10 +144,20 @@ export const listStudents = async (req, res) => {
          r.file_name AS resume_file_name,
          r.file_type AS resume_file_type,
          r.file_size AS resume_file_size,
-         r.uploaded_at AS resume_uploaded_at
+         r.uploaded_at AS resume_uploaded_at,
+         COALESCE(ra.skills, '[]'::jsonb) AS skills,
+         COALESCE(ra.skill_categories, '{}'::jsonb) AS skill_categories,
+         COALESCE(ra.education, '[]'::jsonb) AS education,
+         COALESCE(ra.projects, '[]'::jsonb) AS projects,
+         COALESCE(ra.experience, '[]'::jsonb) AS experience,
+         COALESCE(ra.certifications, '[]'::jsonb) AS certifications,
+         COALESCE(ra.skill_count, 0) AS skill_count,
+         ra.analysis_status,
+         ra.analyzed_at
        FROM users u
        LEFT JOIN student_profiles sp ON sp.user_id = u.id
        LEFT JOIN resumes r ON r.student_id = u.id AND r.is_active = TRUE
+       LEFT JOIN resume_analyses ra ON ra.resume_id = r.id
        WHERE u.role = 'student'
        ORDER BY u.created_at DESC`
     );

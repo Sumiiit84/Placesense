@@ -26,6 +26,7 @@ import {
   SearchCheck,
   Download,
   XCircle,
+  RefreshCw,
 } from "lucide-react";
 
 import {
@@ -55,6 +56,8 @@ export default function Dashboard() {
 
   const [minimumCgpa, setMinimumCgpa] = useState("0");
   const [branchFilter, setBranchFilter] = useState("");
+  const [requiredSkills, setRequiredSkills] = useState("Python, SQL, React");
+  const [analyzingId, setAnalyzingId] = useState(null);
 
   const [overview, setOverview] = useState({
     totalStudents: 0,
@@ -62,6 +65,7 @@ export default function Dashboard() {
     pendingCompanies: 0,
     approvedCompanies: 0,
     uploadedResumes: 0,
+    analyzedResumes: 0,
   });
   const [students, setStudents] = useState([]);
   const [companies, setCompanies] = useState([]);
@@ -167,6 +171,47 @@ export default function Dashboard() {
     }
   }
 
+  async function handleAnalyzeStudentResume(student) {
+    if (!student.resume_id) return;
+    setAnalyzingId(student.resume_id);
+    setActionFeedback(null);
+    try {
+      const data = await apiFetch(`/api/resumes/${student.resume_id}/analyze`, {
+        method: "POST",
+      });
+      setActionFeedback({
+        type: "success",
+        text: `${student.full_name}: ${data.message}`,
+      });
+      await loadAdminData();
+      if (selectedStudent?.id === student.id && data.analysis) {
+        setSelectedStudent((prev) => ({
+          ...prev,
+          skills: data.analysis.skills || [],
+          skill_categories: data.analysis.skill_categories || {},
+          education: data.analysis.education || [],
+          projects: data.analysis.projects || [],
+          experience: data.analysis.experience || [],
+          certifications: data.analysis.certifications || [],
+          analysis_status: data.analysis.analysis_status,
+        }));
+      }
+    } catch (error) {
+      setActionFeedback({ type: "error", text: error.message });
+    } finally {
+      setAnalyzingId(null);
+    }
+  }
+
+  const skillRequirements = useMemo(
+    () =>
+      requiredSkills
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    [requiredSkills]
+  );
+
   const filteredStudents = useMemo(() => {
     const query = search.trim().toLowerCase();
     const branchQ = branchFilter.trim().toLowerCase();
@@ -174,6 +219,19 @@ export default function Dashboard() {
 
     return students
       .map((student) => {
+        const studentSkills = Array.isArray(student.skills) ? student.skills : [];
+        const studentSkillLower = new Set(studentSkills.map((s) => s.toLowerCase()));
+
+        const matchedSkills = skillRequirements.filter((req) =>
+          studentSkillLower.has(req.toLowerCase())
+        );
+        const missingSkills = skillRequirements.filter(
+          (req) => !studentSkillLower.has(req.toLowerCase())
+        );
+        const matchPercentage = skillRequirements.length
+          ? Math.round((matchedSkills.length / skillRequirements.length) * 100)
+          : 0;
+
         const cgpaVal =
           student.graduation_cgpa !== null && student.graduation_cgpa !== undefined
             ? Number(student.graduation_cgpa)
@@ -183,6 +241,10 @@ export default function Dashboard() {
 
         return {
           ...student,
+          skills: studentSkills,
+          matchedSkills,
+          missingSkills,
+          matchPercentage,
           cgpaVal,
           isEligible,
         };
@@ -193,14 +255,16 @@ export default function Dashboard() {
           student.full_name?.toLowerCase().includes(query) ||
           student.email?.toLowerCase().includes(query) ||
           student.roll_no?.toLowerCase().includes(query) ||
-          student.branch?.toLowerCase().includes(query);
+          student.branch?.toLowerCase().includes(query) ||
+          student.skills.some((s) => s.toLowerCase().includes(query));
 
         const matchesBranch =
           !branchQ || student.branch?.toLowerCase().includes(branchQ);
 
         return matchesQuery && matchesBranch;
-      });
-  }, [students, search, minimumCgpa, branchFilter]);
+      })
+      .sort((a, b) => b.matchPercentage - a.matchPercentage);
+  }, [students, search, minimumCgpa, branchFilter, skillRequirements]);
 
   const filteredCompanies = useMemo(() => {
     if (companyFilter === "all") return companies;
@@ -218,7 +282,7 @@ export default function Dashboard() {
     {
       title: "Uploaded Resumes",
       value: String(overview.uploadedResumes),
-      change: "Ready for AI parsing (Module 2)",
+      change: `${overview.analyzedResumes ?? 0} AI-analyzed`,
       icon: FileText,
       color: "bg-emerald-50 text-emerald-600",
     },
@@ -308,24 +372,24 @@ export default function Dashboard() {
           })}
         </section>
 
-        {/* Student Directory & Eligibility Preview */}
+        {/* Student Directory & Smart Talent Finder */}
         <section className="mt-7 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2">
                 <SearchCheck className="text-indigo-600" size={23} />
                 <h2 className="text-xl font-bold text-slate-900">
-                  Student Directory & CGPA Filter
+                  Smart Talent Finder
                 </h2>
               </div>
               <p className="mt-2 text-sm text-slate-500">
-                Live registered students from PostgreSQL. AI skill extraction connects in Module 2.
+                Match real AI-extracted student skills and CGPA against required skills.
               </p>
             </div>
 
             <span className="rounded-lg bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-600">
               <BrainCircuit size={14} className="mr-1 inline" />
-              Live Database
+              AI Skill Matching
             </span>
           </div>
 
@@ -334,7 +398,7 @@ export default function Dashboard() {
               <Search size={20} className="text-slate-400" />
               <input
                 type="text"
-                placeholder="Search by name, email, roll no, or branch..."
+                placeholder="Search by name, email, roll no, branch, or skill..."
                 className="w-full bg-transparent text-sm outline-none"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -367,23 +431,36 @@ export default function Dashboard() {
             </div>
           </div>
 
+          <div className="mt-4 rounded-xl bg-slate-50 p-4">
+            <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+              Required Skills (comma-separated)
+            </label>
+            <input
+              type="text"
+              value={requiredSkills}
+              onChange={(e) => setRequiredSkills(e.target.value)}
+              placeholder="Python, SQL, React"
+              className="w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-indigo-500"
+            />
+          </div>
+
           <div className="mt-6 flex items-center justify-between">
-            <h3 className="font-semibold text-slate-800">Registered Students</h3>
+            <h3 className="font-semibold text-slate-800">Matching Students</h3>
             <span className="text-xs text-slate-500">
               {filteredStudents.length} results
             </span>
           </div>
 
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[820px] text-left">
+            <table className="w-full min-w-[900px] text-left">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500">
                   <th className="p-4">Student</th>
-                  <th className="p-4">Roll No / Branch</th>
+                  <th className="p-4">Extracted Skills</th>
+                  <th className="p-4">Matched</th>
+                  <th className="p-4">Skill Match</th>
                   <th className="p-4">CGPA</th>
-                  <th className="p-4">Backlogs</th>
                   <th className="p-4">Resume</th>
-                  <th className="p-4">CGPA Check</th>
                   <th className="p-4">Action</th>
                 </tr>
               </thead>
@@ -398,55 +475,105 @@ export default function Dashboard() {
                       <p className="font-semibold text-slate-800">
                         {student.full_name}
                       </p>
-                      <p className="mt-1 text-slate-400">{student.email}</p>
-                    </td>
-
-                    <td className="p-4 text-slate-600">
-                      <p className="font-medium">{student.roll_no || "—"}</p>
-                      <p className="text-slate-400">
-                        {student.branch || "Branch not set"}
-                        {student.graduation_year ? ` · ${student.graduation_year}` : ""}
+                      <p className="mt-1 text-slate-400">
+                        {student.email}
+                        {student.branch ? ` · ${student.branch}` : ""}
                       </p>
                     </td>
 
-                    <td className="p-4 font-semibold text-slate-800">
-                      {student.cgpaVal !== null ? student.cgpaVal : "—"}
-                    </td>
-
-                    <td className="p-4 text-slate-600">
-                      {student.active_backlogs ?? 0}
-                    </td>
-
-                    <td className="p-4">
-                      {student.resume_id ? (
-                        <button
-                          onClick={() => handleDownloadStudentResume(student)}
-                          className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700 hover:bg-emerald-100"
-                        >
-                          <Download size={13} />
-                          {student.resume_file_type?.toUpperCase() || "Resume"}
-                        </button>
+                    <td className="max-w-52 p-4 text-slate-600">
+                      {student.skills.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {student.skills.slice(0, 5).map((skill) => (
+                            <span
+                              key={skill}
+                              className="rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-700"
+                            >
+                              {skill}
+                            </span>
+                          ))}
+                          {student.skills.length > 5 && (
+                            <span className="text-[11px] text-slate-400">
+                              +{student.skills.length - 5}
+                            </span>
+                          )}
+                        </div>
                       ) : (
-                        <span className="text-slate-400">Not uploaded</span>
+                        <span className="text-slate-400">
+                          {student.resume_id ? "Not analyzed" : "No resume"}
+                        </span>
                       )}
                     </td>
 
                     <td className="p-4">
+                      <div className="flex flex-wrap gap-1">
+                        {student.matchedSkills.map((skill) => (
+                          <span
+                            key={skill}
+                            className="rounded bg-emerald-50 px-2 py-0.5 text-emerald-700"
+                          >
+                            {skill}
+                          </span>
+                        ))}
+                        {student.matchedSkills.length === 0 && (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </div>
+                    </td>
+
+                    <td className="p-4">
+                      <div className="flex items-center gap-2">
+                        <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-200">
+                          <div
+                            className="h-full rounded-full bg-indigo-600"
+                            style={{ width: `${student.matchPercentage}%` }}
+                          />
+                        </div>
+                        <strong className="text-indigo-600">
+                          {student.matchPercentage}%
+                        </strong>
+                      </div>
+                    </td>
+
+                    <td className="p-4">
                       <span
-                        className={`rounded-md px-2 py-1 ${
-                          student.cgpaVal === null
-                            ? "bg-slate-100 text-slate-500"
-                            : student.isEligible
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-red-50 text-red-600"
+                        className={`font-semibold ${
+                          student.isEligible ? "text-emerald-700" : "text-slate-700"
                         }`}
                       >
-                        {student.cgpaVal === null
-                          ? "Incomplete"
-                          : student.isEligible
-                          ? "Meets CGPA"
-                          : "Below CGPA"}
+                        {student.cgpaVal !== null ? student.cgpaVal : "—"}
                       </span>
+                    </td>
+
+                    <td className="p-4">
+                      {student.resume_id ? (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => handleDownloadStudentResume(student)}
+                            className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700 hover:bg-emerald-100"
+                          >
+                            <Download size={13} />
+                            {student.resume_file_type?.toUpperCase() || "File"}
+                          </button>
+                          <button
+                            onClick={() => handleAnalyzeStudentResume(student)}
+                            disabled={analyzingId === student.resume_id}
+                            title="Run AI resume analysis"
+                            className="rounded-md bg-purple-50 p-1.5 text-purple-700 hover:bg-purple-100 disabled:opacity-50"
+                          >
+                            <RefreshCw
+                              size={13}
+                              className={
+                                analyzingId === student.resume_id
+                                  ? "animate-spin"
+                                  : ""
+                              }
+                            />
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-slate-400">Not uploaded</span>
+                      )}
                     </td>
 
                     <td className="p-4">
@@ -957,9 +1084,9 @@ export default function Dashboard() {
       {/* STUDENT PROFILE MODAL */}
       {selectedStudent && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-7 shadow-2xl">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-7 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h2 className="text-xl font-bold">Student Academic Profile</h2>
+              <h2 className="text-xl font-bold">Student Profile & AI Insights</h2>
               <button
                 onClick={() => setSelectedStudent(null)}
                 className="rounded-lg p-2 hover:bg-slate-100"
@@ -1011,22 +1138,141 @@ export default function Dashboard() {
                   ACTIVE RESUME
                 </p>
                 {selectedStudent.resume_id ? (
-                  <div className="mt-2 flex items-center justify-between gap-3">
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
                     <span className="truncate text-sm font-medium text-slate-800">
                       {selectedStudent.resume_file_name}
                     </span>
-                    <button
-                      onClick={() => handleDownloadStudentResume(selectedStudent)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
-                    >
-                      <Download size={14} />
-                      Download
-                    </button>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() =>
+                          handleAnalyzeStudentResume(selectedStudent)
+                        }
+                        disabled={analyzingId === selectedStudent.resume_id}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-700 hover:bg-purple-100 disabled:opacity-60"
+                      >
+                        <RefreshCw
+                          size={14}
+                          className={
+                            analyzingId === selectedStudent.resume_id
+                              ? "animate-spin"
+                              : ""
+                          }
+                        />
+                        Analyze
+                      </button>
+                      <button
+                        onClick={() =>
+                          handleDownloadStudentResume(selectedStudent)
+                        }
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                      >
+                        <Download size={14} />
+                        Download
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <p className="mt-2 text-sm text-slate-400">
                     No resume uploaded yet.
                   </p>
+                )}
+              </div>
+
+              {/* AI Extracted Skills & Match */}
+              <div className="mt-5 space-y-4">
+                <div>
+                  <h4 className="text-sm font-semibold text-slate-800">
+                    Extracted Skills ({selectedStudent.skills.length})
+                  </h4>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {selectedStudent.skills.length > 0 ? (
+                      selectedStudent.skills.map((skill) => (
+                        <span
+                          key={skill}
+                          className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700"
+                        >
+                          {skill}
+                        </span>
+                      ))
+                    ) : (
+                      <p className="text-xs text-slate-400">
+                        No extracted skills yet.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {skillRequirements.length > 0 && (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-xl bg-emerald-50 p-4">
+                      <p className="text-xs font-semibold text-emerald-700">
+                        Matched ({selectedStudent.matchedSkills.length}/
+                        {skillRequirements.length}) — {selectedStudent.matchPercentage}%
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {selectedStudent.matchedSkills.map((s) => (
+                          <span
+                            key={s}
+                            className="rounded bg-white px-2 py-0.5 text-xs text-emerald-700"
+                          >
+                            {s}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl bg-red-50 p-4">
+                      <p className="text-xs font-semibold text-red-700">
+                        Missing Skills
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {selectedStudent.missingSkills.length > 0 ? (
+                          selectedStudent.missingSkills.map((s) => (
+                            <span
+                              key={s}
+                              className="rounded bg-white px-2 py-0.5 text-xs text-red-600"
+                            >
+                              {s}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-xs text-emerald-700">
+                            All matched!
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {(selectedStudent.projects || []).length > 0 && (
+                  <div>
+                    <h4 className="text-sm font-semibold text-slate-800">
+                      Projects
+                    </h4>
+                    <ul className="mt-2 space-y-1.5 text-xs text-slate-600">
+                      {selectedStudent.projects.map((p, idx) => (
+                        <li key={idx} className="rounded-lg bg-slate-50 p-2.5">
+                          {p}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {(selectedStudent.experience || []).length > 0 && (
+                  <div>
+                    <h4 className="text-sm font-semibold text-slate-800">
+                      Experience
+                    </h4>
+                    <ul className="mt-2 space-y-1.5 text-xs text-slate-600">
+                      {selectedStudent.experience.map((exp, idx) => (
+                        <li key={idx} className="rounded-lg bg-slate-50 p-2.5">
+                          {exp}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
               </div>
             </div>

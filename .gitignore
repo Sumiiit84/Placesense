@@ -12,3 +12,9 @@ dist/
 # Uploaded resumes
 backend/uploads/*
 !backend/uploads/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/

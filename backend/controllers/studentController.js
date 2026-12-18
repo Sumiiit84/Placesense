@@ -44,18 +44,62 @@ export const getStudentProfile = async (req, res) => {
         [userId]
       ),
       pool.query(
-        `SELECT id, file_name, file_type, file_size, uploaded_at
-         FROM resumes
-         WHERE student_id = $1 AND is_active = TRUE
-         ORDER BY uploaded_at DESC
+        `SELECT
+           r.id,
+           r.file_name,
+           r.file_type,
+           r.file_size,
+           r.uploaded_at,
+           ra.skills,
+           ra.skill_categories,
+           ra.education,
+           ra.projects,
+           ra.experience,
+           ra.certifications,
+           ra.skill_count,
+           ra.analysis_status,
+           ra.error_message,
+           ra.analyzed_at
+         FROM resumes r
+         LEFT JOIN resume_analyses ra ON ra.resume_id = r.id
+         WHERE r.student_id = $1 AND r.is_active = TRUE
+         ORDER BY r.uploaded_at DESC
          LIMIT 1`,
         [userId]
       ),
     ]);
 
+    const activeResumeRow = resumeRes.rows[0] || null;
+    const activeResume = activeResumeRow
+      ? {
+          id: activeResumeRow.id,
+          file_name: activeResumeRow.file_name,
+          file_type: activeResumeRow.file_type,
+          file_size: activeResumeRow.file_size,
+          uploaded_at: activeResumeRow.uploaded_at,
+        }
+      : null;
+
+    const analysis = activeResumeRow?.analysis_status
+      ? {
+          resume_id: activeResumeRow.id,
+          skills: activeResumeRow.skills || [],
+          skill_categories: activeResumeRow.skill_categories || {},
+          education: activeResumeRow.education || [],
+          projects: activeResumeRow.projects || [],
+          experience: activeResumeRow.experience || [],
+          certifications: activeResumeRow.certifications || [],
+          skill_count: activeResumeRow.skill_count ?? 0,
+          analysis_status: activeResumeRow.analysis_status,
+          error_message: activeResumeRow.error_message,
+          analyzed_at: activeResumeRow.analyzed_at,
+        }
+      : null;
+
     return res.json({
       profile: profileRes.rows[0] || null,
-      activeResume: resumeRes.rows[0] || null,
+      activeResume,
+      analysis,
     });
   } catch (error) {
     console.error("Get student profile error:", error.message);

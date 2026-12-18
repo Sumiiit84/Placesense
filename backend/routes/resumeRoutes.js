@@ -1,8 +1,10 @@
 import express from "express";
 import multer from "multer";
 import {
+  analyzeResumeById,
   downloadResume,
   getMyResumes,
+  getResumeAnalysis,
   resumeUploadMiddleware,
   uploadResume,
 } from "../controllers/resumeController.js";
@@ -35,6 +37,21 @@ router.post(
 );
 
 router.get("/me", verifyToken, authorizeRoles("student"), getMyResumes);
+
+router.post(
+  "/:id/analyze",
+  verifyToken,
+  authorizeRoles("student", "admin"),
+  analyzeResumeById
+);
+
+router.get(
+  "/:id/analysis",
+  verifyToken,
+  authorizeRoles("student", "admin", "company"),
+  requireApprovedCompany,
+  getResumeAnalysis
+);
 
 router.get(
   "/download/:id",
