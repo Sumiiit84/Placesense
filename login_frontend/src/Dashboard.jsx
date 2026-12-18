@@ -68,7 +68,12 @@ export default function Dashboard() {
     uploadedResumes: 0,
     analyzedResumes: 0,
     openDrives: 0,
+    placedStudents: 0,
+    totalApplications: 0,
   });
+  const [analytics, setAnalytics] = useState(null);
+  const [exportStatusFilter, setExportStatusFilter] = useState("all");
+  const [exportingCsv, setExportingCsv] = useState(false);
   const [students, setStudents] = useState([]);
   const [companies, setCompanies] = useState([]);
   const [companyFilter, setCompanyFilter] = useState("all");
@@ -88,14 +93,17 @@ export default function Dashboard() {
   async function loadAdminData() {
     setLoadingData(true);
     try {
-      const [overviewData, studentsData, companiesData] = await Promise.all([
-        apiFetch("/api/admin/overview"),
-        apiFetch("/api/admin/students"),
-        apiFetch("/api/admin/companies"),
-      ]);
+      const [overviewData, studentsData, companiesData, analyticsData] =
+        await Promise.all([
+          apiFetch("/api/admin/overview"),
+          apiFetch("/api/admin/students"),
+          apiFetch("/api/admin/companies"),
+          apiFetch("/api/applications/analytics"),
+        ]);
       setOverview(overviewData);
       setStudents(studentsData.students || []);
       setCompanies(companiesData.companies || []);
+      setAnalytics(analyticsData);
 
       const pendingCount = overviewData.pendingCompanies ?? 0;
       if (pendingCount > 0) {
@@ -205,6 +213,29 @@ export default function Dashboard() {
     }
   }
 
+  async function handleExportReport() {
+    setExportingCsv(true);
+    setActionFeedback(null);
+    try {
+      const query =
+        exportStatusFilter !== "all"
+          ? `?status=${encodeURIComponent(exportStatusFilter)}`
+          : "";
+      await downloadAuthorizedFile(
+        `/api/applications/export${query}`,
+        "placesense_applications_report.csv"
+      );
+      setActionFeedback({
+        type: "success",
+        text: "Placement applications CSV report downloaded.",
+      });
+    } catch (error) {
+      setActionFeedback({ type: "error", text: error.message });
+    } finally {
+      setExportingCsv(false);
+    }
+  }
+
   const skillRequirements = useMemo(
     () =>
       requiredSkills
@@ -296,10 +327,10 @@ export default function Dashboard() {
       color: "bg-amber-50 text-amber-600",
     },
     {
-      title: "Pending Approvals",
-      value: String(overview.pendingCompanies),
-      change: `${overview.openDrives ?? 0} open drives`,
-      icon: Clock,
+      title: "Placed Students",
+      value: String(overview.placedStudents ?? 0),
+      change: `${overview.totalApplications ?? 0} total applications`,
+      icon: UserCheck,
       color: "bg-purple-50 text-purple-600",
     },
   ];
@@ -1030,32 +1061,226 @@ export default function Dashboard() {
           )}
 
           {activePage === "Analytics" && (
-            <div className="rounded-2xl border bg-white p-8">
-              <ChartNoAxesCombined size={40} className="text-indigo-600" />
-              <h2 className="mt-4 text-xl font-bold">Placement Analytics</h2>
-              <p className="mt-2 text-sm text-slate-500">
-                Live platform counts from PostgreSQL. Rejection & weak-area charts
-                unlock in Module 4.
-              </p>
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-white p-6">
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900">
+                    Placement Analytics & Weak-Area Reports
+                  </h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Track placement rate, rejection weak areas, skill gaps, and export CSV reports.
+                  </p>
+                </div>
 
-              <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div className="rounded-xl bg-indigo-50 p-5">
-                  <p className="text-xs text-slate-500">Total Students</p>
-                  <h3 className="mt-2 text-2xl font-bold">
-                    {overview.totalStudents}
-                  </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={exportStatusFilter}
+                    onChange={(e) => setExportStatusFilter(e.target.value)}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 outline-none"
+                  >
+                    <option value="all">All Statuses</option>
+                    <option value="applied">Applied</option>
+                    <option value="shortlisted">Shortlisted</option>
+                    <option value="selected">Selected</option>
+                    <option value="rejected">Rejected</option>
+                  </select>
+
+                  <button
+                    onClick={handleExportReport}
+                    disabled={exportingCsv}
+                    className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                  >
+                    <Download size={15} />
+                    {exportingCsv ? "Exporting..." : "Export CSV Report"}
+                  </button>
                 </div>
-                <div className="rounded-xl bg-emerald-50 p-5">
-                  <p className="text-xs text-slate-500">Resumes Uploaded</p>
-                  <h3 className="mt-2 text-2xl font-bold">
-                    {overview.uploadedResumes}
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-2xl border bg-white p-5">
+                  <p className="text-xs text-slate-500">Placement Rate</p>
+                  <h3 className="mt-2 text-3xl font-bold text-indigo-600">
+                    {analytics?.placementRate ?? 0}%
                   </h3>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {analytics?.placedStudents ?? 0} of {analytics?.totalStudents ?? 0} students placed
+                  </p>
                 </div>
-                <div className="rounded-xl bg-amber-50 p-5">
-                  <p className="text-xs text-slate-500">Approved Companies</p>
-                  <h3 className="mt-2 text-2xl font-bold">
-                    {overview.approvedCompanies}
+                <div className="rounded-2xl border bg-white p-5">
+                  <p className="text-xs text-slate-500">Total Applications</p>
+                  <h3 className="mt-2 text-3xl font-bold text-slate-900">
+                    {analytics?.funnel?.total ?? 0}
                   </h3>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {analytics?.funnel?.applied ?? 0} awaiting review
+                  </p>
+                </div>
+                <div className="rounded-2xl border bg-white p-5">
+                  <p className="text-xs text-slate-500">Shortlisted</p>
+                  <h3 className="mt-2 text-3xl font-bold text-amber-600">
+                    {analytics?.funnel?.shortlisted ?? 0}
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-400">In interview rounds</p>
+                </div>
+                <div className="rounded-2xl border bg-white p-5">
+                  <p className="text-xs text-slate-500">Selected / Rejected</p>
+                  <h3 className="mt-2 text-3xl font-bold text-emerald-600">
+                    {analytics?.funnel?.selected ?? 0}{" "}
+                    <span className="text-lg text-red-500">
+                      / {analytics?.funnel?.rejected ?? 0}
+                    </span>
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-400">Offers vs rejections</p>
+                </div>
+              </div>
+
+              <div className="grid gap-6 lg:grid-cols-2">
+                {/* Common Rejection Weak Areas */}
+                <div className="rounded-2xl border bg-white p-6">
+                  <h3 className="text-lg font-bold text-slate-900">
+                    Most Common Weak Areas (Rejections)
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Aggregated from rejection feedback across drives.
+                  </p>
+
+                  {(analytics?.weakAreas || []).length === 0 ? (
+                    <p className="mt-5 text-sm text-slate-400">
+                      No rejections recorded yet.
+                    </p>
+                  ) : (
+                    <div className="mt-4 space-y-3">
+                      {analytics.weakAreas.map((w) => {
+                        const maxCount = analytics.weakAreas[0]?.count || 1;
+                        const pct = Math.round((w.count / maxCount) * 100);
+                        return (
+                          <div key={w.category}>
+                            <div className="flex justify-between text-xs font-semibold text-slate-700">
+                              <span>{w.category}</span>
+                              <span>{w.count}</span>
+                            </div>
+                            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100">
+                              <div
+                                className="h-full rounded-full bg-red-500"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {(analytics?.recentRejections || []).length > 0 && (
+                    <div className="mt-6 border-t pt-4">
+                      <p className="text-xs font-bold text-slate-700">
+                        Recent Rejection Feedback
+                      </p>
+                      <div className="mt-3 space-y-2">
+                        {analytics.recentRejections.slice(0, 4).map((r) => (
+                          <div
+                            key={r.id}
+                            className="rounded-xl bg-slate-50 p-3 text-xs"
+                          >
+                            <p className="font-semibold text-slate-800">
+                              {r.student_name} · {r.company_name} ({r.role_title})
+                            </p>
+                            <p className="mt-1 text-red-700">
+                              <strong>{r.rejection_category}:</strong>{" "}
+                              {r.rejection_reason}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Top Missing Skills Across Open Drives */}
+                <div className="rounded-2xl border bg-white p-6">
+                  <h3 className="text-lg font-bold text-slate-900">
+                    Top Missing Skills (Open Drives)
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Skills most frequently lacking in student resumes for active drives.
+                  </p>
+
+                  {(analytics?.topMissingSkills || []).length === 0 ? (
+                    <p className="mt-5 text-sm text-slate-400">
+                      Create open drives with required skills to view skill gaps.
+                    </p>
+                  ) : (
+                    <div className="mt-4 space-y-3">
+                      {analytics.topMissingSkills.map((item) => {
+                        const maxCount = analytics.topMissingSkills[0]?.count || 1;
+                        const pct = Math.round((item.count / maxCount) * 100);
+                        return (
+                          <div key={item.skill}>
+                            <div className="flex justify-between text-xs font-semibold text-slate-700">
+                              <span>{item.skill}</span>
+                              <span>{item.count} student-drive gaps</span>
+                            </div>
+                            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100">
+                              <div
+                                className="h-full rounded-full bg-amber-500"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Drive-wise Summary Table */}
+              <div className="rounded-2xl border bg-white p-6">
+                <h3 className="text-lg font-bold text-slate-900">
+                  Drive-wise Application Summary
+                </h3>
+                <div className="mt-4 overflow-x-auto">
+                  <table className="w-full min-w-[600px] text-left text-xs">
+                    <thead>
+                      <tr className="border-b bg-slate-50 text-slate-500">
+                        <th className="p-3">Drive</th>
+                        <th className="p-3">Status</th>
+                        <th className="p-3">Total Applied</th>
+                        <th className="p-3">Shortlisted</th>
+                        <th className="p-3">Selected</th>
+                        <th className="p-3">Rejected</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(analytics?.driveStats || []).map((d) => (
+                        <tr key={d.id} className="border-b border-slate-100">
+                          <td className="p-3 font-semibold text-slate-800">
+                            {d.company_name} — {d.role_title}
+                          </td>
+                          <td className="p-3 capitalize text-slate-600">
+                            {d.status}
+                          </td>
+                          <td className="p-3">{d.total_applications}</td>
+                          <td className="p-3 text-indigo-600 font-semibold">
+                            {d.shortlisted}
+                          </td>
+                          <td className="p-3 text-emerald-600 font-semibold">
+                            {d.selected}
+                          </td>
+                          <td className="p-3 text-red-600 font-semibold">
+                            {d.rejected}
+                          </td>
+                        </tr>
+                      ))}
+                      {(analytics?.driveStats || []).length === 0 && (
+                        <tr>
+                          <td colSpan="6" className="p-6 text-center text-slate-400">
+                            No drives created yet.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             </div>

@@ -231,29 +231,42 @@ export const listDrives = async (req, res) => {
       return res.json({ drives: drivesRes.rows });
     }
 
-    const studentRes = await pool.query(
-      `SELECT
-         u.id,
-         sp.branch,
-         sp.graduation_year,
-         sp.tenth_percent,
-         sp.twelfth_percent,
-         sp.graduation_cgpa,
-         sp.active_backlogs,
-         COALESCE(ra.skills, '[]'::jsonb) AS skills,
-         ra.analysis_status
-       FROM users u
-       LEFT JOIN student_profiles sp ON sp.user_id = u.id
-       LEFT JOIN resumes r ON r.student_id = u.id AND r.is_active = TRUE
-       LEFT JOIN resume_analyses ra ON ra.resume_id = r.id
-       WHERE u.id = $1`,
-      [req.user.id]
+    const [studentRes, appsRes] = await Promise.all([
+      pool.query(
+        `SELECT
+           u.id,
+           sp.branch,
+           sp.graduation_year,
+           sp.tenth_percent,
+           sp.twelfth_percent,
+           sp.graduation_cgpa,
+           sp.active_backlogs,
+           COALESCE(ra.skills, '[]'::jsonb) AS skills,
+           ra.analysis_status
+         FROM users u
+         LEFT JOIN student_profiles sp ON sp.user_id = u.id
+         LEFT JOIN resumes r ON r.student_id = u.id AND r.is_active = TRUE
+         LEFT JOIN resume_analyses ra ON ra.resume_id = r.id
+         WHERE u.id = $1`,
+        [req.user.id]
+      ),
+      pool.query(
+        `SELECT id, drive_id, status, match_percentage, rejection_category, rejection_reason, applied_at, updated_at
+         FROM applications
+         WHERE student_id = $1`,
+        [req.user.id]
+      ),
+    ]);
+
+    const appByDriveId = new Map(
+      appsRes.rows.map((app) => [app.drive_id, app])
     );
 
     const student = studentRes.rows[0] || { skills: [] };
     const enrichedDrives = drivesRes.rows.map((drive) => ({
       ...drive,
       evaluation: evaluateStudentForDrive(student, drive),
+      application: appByDriveId.get(drive.id) || null,
     }));
 
     return res.json({

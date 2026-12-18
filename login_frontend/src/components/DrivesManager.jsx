@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import {
   BriefcaseBusiness,
   CheckCircle2,
+  ClipboardCheck,
+  Download,
   Edit3,
   MapPin,
   Plus,
@@ -10,7 +12,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { apiFetch } from "../api.js";
+import { apiFetch, downloadAuthorizedFile } from "../api.js";
 
 const emptyDriveForm = {
   company_user_id: "",
@@ -51,6 +53,14 @@ export default function DrivesManager({
   const [candidatesModal, setCandidatesModal] = useState(null);
   const [loadingCandidates, setLoadingCandidates] = useState(false);
   const [eligibleOnlyFilter, setEligibleOnlyFilter] = useState(false);
+
+  const [applicantsModal, setApplicantsModal] = useState(null);
+  const [loadingApplicants, setLoadingApplicants] = useState(false);
+  const [applicantStatusFilter, setApplicantStatusFilter] = useState("all");
+  const [rejectTarget, setRejectTarget] = useState(null);
+  const [rejectionCategory, setRejectionCategory] = useState("Technical Skills Gap");
+  const [rejectionReason, setRejectionReason] = useState("");
+  const [updatingAppId, setUpdatingAppId] = useState(null);
 
   async function loadDrives() {
     setLoading(true);
@@ -180,6 +190,64 @@ export default function DrivesManager({
     }
   }
 
+  async function handleViewApplicants(drive) {
+    setLoadingApplicants(true);
+    setApplicantStatusFilter("all");
+    setRejectTarget(null);
+    setApplicantsModal({ drive, applications: [] });
+
+    try {
+      const data = await apiFetch(`/api/applications/drive/${drive.id}`);
+      setApplicantsModal(data);
+    } catch (error) {
+      setFeedback({ type: "error", text: error.message });
+      setApplicantsModal(null);
+    } finally {
+      setLoadingApplicants(false);
+    }
+  }
+
+  async function handleStatusUpdate(applicationId, status, extraPayload = {}) {
+    setUpdatingAppId(applicationId);
+    try {
+      const data = await apiFetch(`/api/applications/${applicationId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status, ...extraPayload }),
+      });
+
+      setApplicantsModal((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          applications: prev.applications.map((app) =>
+            app.id === applicationId ? { ...app, ...data.application } : app
+          ),
+        };
+      });
+
+      setFeedback({ type: "success", text: data.message });
+      setRejectTarget(null);
+      setRejectionReason("");
+      onDrivesChanged?.();
+    } catch (error) {
+      setFeedback({ type: "error", text: error.message });
+    } finally {
+      setUpdatingAppId(null);
+    }
+  }
+
+  async function handleDownloadApplicantResume(app) {
+    if (!app.resume_id) return;
+    try {
+      await downloadAuthorizedFile(
+        `/api/resumes/download/${app.resume_id}`,
+        app.resume_file_name || "resume"
+      );
+    } catch (error) {
+      setFeedback({ type: "error", text: error.message });
+    }
+  }
+
   if (role === "company" && !isCompanyApproved) {
     return (
       <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
@@ -197,6 +265,10 @@ export default function DrivesManager({
 
   const displayedCandidates = (candidatesModal?.candidates || []).filter((c) =>
     eligibleOnlyFilter ? c.eligible : true
+  );
+
+  const displayedApplicants = (applicantsModal?.applications || []).filter((a) =>
+    applicantStatusFilter === "all" ? true : a.status === applicantStatusFilter
   );
 
   return (
@@ -563,6 +635,13 @@ export default function DrivesManager({
 
                 <div className="flex flex-wrap items-center gap-2">
                   <button
+                    onClick={() => handleViewApplicants(drive)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                  >
+                    <ClipboardCheck size={14} />
+                    Applicants
+                  </button>
+                  <button
                     onClick={() => handleViewCandidates(drive)}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
                   >
@@ -625,6 +704,210 @@ export default function DrivesManager({
           ))
         )}
       </div>
+
+      {/* APPLICANTS & SHORTLISTING MODAL */}
+      {applicantsModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4">
+          <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h3 className="text-xl font-bold text-slate-900">
+                  Applicants — {applicantsModal.drive.company_name} (
+                  {applicantsModal.drive.role_title})
+                </h3>
+                <p className="mt-1 text-sm text-slate-500">
+                  Shortlist, select, or record rejection feedback for applicants.
+                </p>
+              </div>
+              <button
+                onClick={() => setApplicantsModal(null)}
+                className="rounded-lg p-2 hover:bg-slate-100"
+              >
+                <X />
+              </button>
+            </div>
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              {["all", "applied", "shortlisted", "selected", "rejected"].map(
+                (status) => (
+                  <button
+                    key={status}
+                    onClick={() => setApplicantStatusFilter(status)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize ${
+                      applicantStatusFilter === status
+                        ? "bg-indigo-600 text-white"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    {status}
+                  </button>
+                )
+              )}
+            </div>
+
+            {rejectTarget && (
+              <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-sm font-bold text-red-800">
+                    Rejecting {rejectTarget.full_name} — Record Feedback
+                  </h4>
+                  <button
+                    onClick={() => setRejectTarget(null)}
+                    className="text-red-600"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-red-800">
+                      Weak Area Category
+                    </label>
+                    <select
+                      value={rejectionCategory}
+                      onChange={(e) => setRejectionCategory(e.target.value)}
+                      className="w-full rounded-lg border border-red-200 bg-white px-3 py-2 text-xs outline-none"
+                    >
+                      <option>Technical Skills Gap</option>
+                      <option>Aptitude / Coding Round</option>
+                      <option>Communication / HR</option>
+                      <option>Project Depth</option>
+                      <option>Academic Criteria</option>
+                      <option>Other</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-red-800">
+                      Specific Feedback for Student *
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Needs stronger SQL joins & React state management"
+                      value={rejectionReason}
+                      onChange={(e) => setRejectionReason(e.target.value)}
+                      className="w-full rounded-lg border border-red-200 bg-white px-3 py-2 text-xs outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="mt-3 flex justify-end">
+                  <button
+                    disabled={updatingAppId === rejectTarget.id}
+                    onClick={() =>
+                      handleStatusUpdate(rejectTarget.id, "rejected", {
+                        rejection_category: rejectionCategory,
+                        rejection_reason: rejectionReason,
+                      })
+                    }
+                    className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                  >
+                    Confirm Rejection & Save Feedback
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {loadingApplicants ? (
+              <p className="py-10 text-center text-sm text-slate-500">
+                Loading applicants...
+              </p>
+            ) : displayedApplicants.length === 0 ? (
+              <p className="py-10 text-center text-sm text-slate-400">
+                No applicants in this status yet.
+              </p>
+            ) : (
+              <div className="mt-4 space-y-3">
+                {displayedApplicants.map((app) => (
+                  <div
+                    key={app.id}
+                    className="rounded-xl border border-slate-200 p-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-slate-900">
+                            {app.full_name}
+                          </span>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${
+                              app.status === "selected"
+                                ? "bg-emerald-50 text-emerald-700"
+                                : app.status === "shortlisted"
+                                ? "bg-indigo-50 text-indigo-700"
+                                : app.status === "rejected"
+                                ? "bg-red-50 text-red-700"
+                                : "bg-amber-50 text-amber-700"
+                            }`}
+                          >
+                            {app.status}
+                          </span>
+                          <span className="text-xs font-semibold text-indigo-600">
+                            {app.match_percentage}% match
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {app.email} · {app.branch || "—"} · CGPA{" "}
+                          {app.graduation_cgpa ?? "—"}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {app.resume_id && (
+                          <button
+                            onClick={() => handleDownloadApplicantResume(app)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                          >
+                            <Download size={13} />
+                            Resume
+                          </button>
+                        )}
+                        <button
+                          disabled={updatingAppId === app.id}
+                          onClick={() =>
+                            handleStatusUpdate(app.id, "shortlisted")
+                          }
+                          className="rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-60"
+                        >
+                          Shortlist
+                        </button>
+                        <button
+                          disabled={updatingAppId === app.id}
+                          onClick={() => handleStatusUpdate(app.id, "selected")}
+                          className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                        >
+                          Select
+                        </button>
+                        <button
+                          disabled={updatingAppId === app.id}
+                          onClick={() => {
+                            setRejectTarget(app);
+                            setRejectionCategory(
+                              app.rejection_category || "Technical Skills Gap"
+                            );
+                            setRejectionReason(app.rejection_reason || "");
+                          }}
+                          className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-100 disabled:opacity-60"
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    </div>
+
+                    {app.status === "rejected" && app.rejection_reason && (
+                      <p className="mt-2 rounded-lg bg-red-50/70 p-2.5 text-xs text-red-700">
+                        <strong>{app.rejection_category}:</strong>{" "}
+                        {app.rejection_reason}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* CANDIDATES EVALUATION MODAL */}
       {candidatesModal && (
